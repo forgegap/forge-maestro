@@ -2,7 +2,7 @@ import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import type { RecordingLevel } from './recording/corpus'
 
 export const MAX_SCRIPT_CHARS = 20_000
-export type McpClient = 'codex' | 'claude-code' | 'grok-build' | 'other'
+export type McpClient = 'codex' | 'claude-code' | 'claude-desktop' | 'grok-build' | 'other'
 export type McpStatus = { enabled: boolean }
 export type AudioFormat = 'wav' | 'mp3' | 'm4a' | 'flac' | 'ogg' | 'opus' | 'aiff' | 'webm' | 'aac'
 

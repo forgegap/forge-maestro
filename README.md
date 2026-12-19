@@ -45,7 +45,12 @@ Train only on your own voice or on recordings you have permission to use.
 
 ## Connect an AI client through MCP
 
-In ForgeMaestro, open **Integrations** and enable local MCP. Select **Install** for Codex, Claude Code or Grok Build, then start a new session in that client. If the app cannot find the client CLI, use **Copy setup** and follow the instructions for that client. Choose **Other MCP clients** to copy configuration for any local stdio client.
+In ForgeMaestro, open **Integrations** and enable local MCP. Select **Install** for Codex, Claude Desktop, Claude Code CLI or Grok Build.
+
+- For the **Claude Desktop** Code tab, quit and reopen Claude Desktop after installing, then start a local session. For manual setup, select **Copy setup** and add the `forge-maestro` entry under `mcpServers` in `claude_desktop_config.json`. On Mac, the file is at `~/Library/Application Support/Claude/claude_desktop_config.json`. On Windows, it is at `%APPDATA%\Claude\claude_desktop_config.json`. [Claude Desktop configuration guide](https://code.claude.com/docs/en/desktop#mcp-servers-from-the-claude-desktop-chat-app)
+- For **Claude Code CLI**, start a new session in your terminal after installing. The CLI uses the profile selected by `CLAUDE_CONFIG_DIR` when that variable is set.
+
+For Codex and Grok Build, start a new session after installing. You can also select **Copy setup** to configure an entry manually or choose **Other MCP clients** for a generic local stdio configuration.
 
 Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries and narration settings. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
 
