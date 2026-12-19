@@ -11,6 +11,9 @@ ForgeMaestro’s first-party code is available under the Apache License 2.0. The
 | [Inter](https://github.com/rsms/inter) and [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) fonts | SIL Open Font License 1.1. Full notices are in `licenses/OFL-inter.txt` and `licenses/OFL-bricolage-grotesque.txt` relative to this notice. In the source tree those notices are in `public/fonts`. |
 | [React, React DOM and Scheduler](https://github.com/facebook/react) | MIT. The identical full license for these packages is reproduced below. |
 | [Lucide React](https://github.com/lucide-icons/lucide) | ISC with MIT notices for Feather-derived icons. The full package license is reproduced below. |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | Apache 2.0 and MIT during the upstream license transition. The distributed license texts are in `app.asar/node_modules/@modelcontextprotocol/server/LICENSE` and `app.asar/node_modules/@modelcontextprotocol/core/LICENSE`. |
+| [Zod](https://github.com/colinhacks/zod) | MIT. The distributed license text is in `app.asar/node_modules/zod/LICENSE`. |
+| [OpenTelemetry API](https://github.com/open-telemetry/opentelemetry-js) | Apache 2.0. The distributed license text is in `app.asar/node_modules/@opentelemetry/api/LICENSE`. |
 
 The packaged uv license texts cover uv itself. Its pinned source tree records the Rust dependencies, and Astral tracks a request for consolidated binary dependency notices. [uv 0.11.24 dependency lockfile](https://github.com/astral-sh/uv/blob/0.11.24/Cargo.lock) · [Upstream notice discussion](https://github.com/astral-sh/uv/issues/17035)
 

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, AudioLines, BriefcaseBusiness,
   Check, ChevronDown, CircleHelp, Download, FileUp, FolderOpen, HardDrive, House, Library, MessagesSquare, Mic,
-  Monitor, Moon, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
+  Monitor, Moon, Plug, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { availableEngines, engines } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
 import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
+import { IntegrationsPage } from './integrations/IntegrationsPage'
 import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
@@ -27,14 +28,15 @@ import { evaluationPrompts, promptsForLevel } from './recording/corpus'
 import { JobTiming, TrainingOptions } from './training/JobTiming'
 import { formatElapsed } from './training/job-timing'
 
-type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue'
+type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue' | 'integrations'
 
 const sections = [
-  { id: 'overview', title: 'Home', icon: House },
-  { id: 'record', title: 'Record', icon: Mic },
-  { id: 'train', title: 'Training', icon: Activity },
-  { id: 'library', title: 'Voice library', icon: Library },
-  { id: 'dialogue', title: 'Dialogue', icon: MessagesSquare },
+  { id: 'overview', title: 'Home', icon: House, help: 'setup' },
+  { id: 'record', title: 'Record', icon: Mic, help: 'recording' },
+  { id: 'train', title: 'Training', icon: Activity, help: 'training' },
+  { id: 'library', title: 'Voice library', icon: Library, help: 'library' },
+  { id: 'dialogue', title: 'Dialogue', icon: MessagesSquare, help: 'dialogue' },
+  { id: 'integrations', title: 'Integrations', icon: Plug, help: 'integrations' },
 ] as const
 
 const formatOptions: Record<AudioFormat, string> = {
@@ -163,12 +165,13 @@ function ModelPreparation({ engine, jobs, device, runtime, run }: {
   </section>
 }
 
-function Setup({ runtime, jobs, onCreate, onClose, run }: {
+function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
   runtime: Studio['runtime']
   jobs: Job[]
   run: (action: () => Promise<unknown>) => Promise<void>
   onCreate: (settings: { use: Use; name: string; engine: Engine; labels: VoiceLabel[] }) => Promise<void>
   onClose?: () => void
+  onIntegrations?: () => void
 }) {
   const [step, setStep] = useState(0)
   const [use, setUse] = useState<Use>('personal')
@@ -226,6 +229,9 @@ function Setup({ runtime, jobs, onCreate, onClose, run }: {
                 </button>
               )}
             </div>
+            {onIntegrations && <button type="button" className="button button-ghost mcp-onboarding-link" onClick={onIntegrations}>
+              <Plug size={16} aria-hidden="true" /> Open integrations
+            </button>}
           </>}
           {step === 1 && <>
             <div className="title-line"><h1 tabIndex={-1}>Choose a model</h1><StudioInfo topic="engine" /></div>
@@ -529,7 +535,9 @@ export default function App() {
   const device = useReadiness(project?.engine, page === 'train' && Boolean(project), preparation?.finishedAt)
 
   if (!state) return <main className="boot"><Logo /><p role={error ? 'alert' : 'status'}>{error || 'Opening your studio…'}</p></main>
-  if (page === 'setup') return <Setup runtime={state.runtime} jobs={state.jobs} run={run} onClose={state.projects.length ? () => go('overview') : undefined}
+  if (page === 'setup') return <Setup runtime={state.runtime} jobs={state.jobs} run={run}
+    onClose={state.projects.length ? () => go('overview') : undefined}
+    onIntegrations={state.projects.length ? undefined : () => go('integrations')}
     onCreate={async settings => {
       const project = await window.maestro.createProject(settings)
       selectProject(project.id)
@@ -537,6 +545,7 @@ export default function App() {
       go('record')
     }} />
 
+  const currentSection = sections.find(section => section.id === page)
   const jobs = state.jobs.filter(job => job.projectId === project?.id && job.kind === 'training')
   const models = state.models
   const selectedModel = models.find(model => model.id === modelId) ?? models[0]
@@ -583,12 +592,12 @@ export default function App() {
     <aside className="sidebar">
       <div className="sidebar-top drag"><Logo /></div>
       <div className="sidebar-content">
-        <label className="project-picker">
+        {project && <label className="project-picker">
           <span className="eyebrow muted">Voice project</span>
-          <SelectField className="project-select" aria-label="Voice project" value={project?.id ?? ''} onChange={event => selectProject(event.target.value)}>
+          <SelectField className="project-select" aria-label="Voice project" value={project.id} onChange={event => selectProject(event.target.value)}>
             {state.projects.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </SelectField>
-        </label>
+        </label>}
         <nav aria-label="Studio navigation">
           {sections.map(({ id, title, icon: Icon }) => <button key={id} className={page === id ? 'nav active' : 'nav'} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}><Icon size={18} /> {title}</button>)}
         </nav>
@@ -600,7 +609,7 @@ export default function App() {
       </footer>
     </aside>
     <div className="workspace">
-      <header className="workspace-top drag"><div className="title-line">{sections.find(section => section.id === page)?.title}<StudioInfo topic={page === 'record' ? 'recording' : page === 'train' ? 'training' : page === 'library' ? 'library' : page === 'dialogue' ? 'dialogue' : 'setup'} /></div><span>{backgroundPreparation?.engine
+      <header className="workspace-top drag"><div className="title-line">{currentSection?.title}<StudioInfo topic={currentSection?.help ?? 'setup'} /></div><span>{backgroundPreparation?.engine
         ? <><Download size={15} /> Preparing {engines[backgroundPreparation.engine].name}</>
         : <><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</>}</span></header>
       <main className="workspace-content">
@@ -677,7 +686,9 @@ export default function App() {
           : <Empty icon={<MessagesSquare size={26} />} title="Train a voice to make dialogue"
             description="Once a voice is ready, you can use it for any speaker turn."
             action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />)}
-        {!project && page !== 'library' && page !== 'dialogue' && <Empty icon={<Mic size={26} />} title="Create a voice project" description="Choose a model and start recording." action={<button className="button button-primary" onClick={() => go('setup')}><Plus size={17} /> New voice</button>} />}
+        {page === 'integrations' && <IntegrationsPage hasProject={Boolean(project)} hasVoices={models.length > 0}
+          onTrain={() => go(project ? 'train' : 'setup')} report={message} />}
+        {!project && page !== 'library' && page !== 'dialogue' && page !== 'integrations' && <Empty icon={<Mic size={26} />} title="Create a voice project" description="Choose a model and start recording." action={<button className="button button-primary" onClick={() => go('setup')}><Plus size={17} /> New voice</button>} />}
       </main>
     </div>
   </div>

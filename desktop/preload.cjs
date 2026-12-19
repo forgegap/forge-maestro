@@ -10,6 +10,10 @@ const sendBytes = (command) => async (args) => {
 }
 
 contextBridge.exposeInMainWorld('maestro', {
+  getMcpStatus: send('getMcpStatus'),
+  setMcpEnabled: send('setMcpEnabled'),
+  installMcpClient: send('installMcpClient'),
+  copyMcpConfig: send('copyMcpConfig'),
   getState: send('getState'),
   createProject: send('createProject'),
   setRecordingLevel: send('setRecordingLevel'),
