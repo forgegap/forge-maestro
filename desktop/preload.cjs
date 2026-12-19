@@ -1,0 +1,28 @@
+const { contextBridge, ipcRenderer } = require('electron')
+
+const send = (command) => (args) => ipcRenderer.invoke(`maestro:${command}`, args)
+const sendBytes = (command) => async (args) => {
+  const audio = await send(command)(args)
+  if (ArrayBuffer.isView(audio)) {
+    return audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength)
+  }
+  return audio
+}
+
+contextBridge.exposeInMainWorld('maestro', {
+  getState: send('getState'),
+  createProject: send('createProject'),
+  saveClip: send('saveClip'),
+  getClip: sendBytes('getClip'),
+  startTraining: send('startTraining'),
+  cancelJob: send('cancelJob'),
+  startSynthesis: send('startSynthesis'),
+  getAudio: sendBytes('getAudio'),
+  revealModel: send('revealModel'),
+  onChange(callback) {
+    if (typeof callback !== 'function') throw new TypeError('A change callback is required.')
+    const listener = (_event, state) => callback(state)
+    ipcRenderer.on('maestro:change', listener)
+    return () => ipcRenderer.removeListener('maestro:change', listener)
+  },
+})

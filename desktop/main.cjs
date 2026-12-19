@@ -1,0 +1,185 @@
+const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { Studio } = require('./studio.cjs')
+
+const smoke = process.env.MAESTRO_SMOKE === '1'
+const index = path.join(__dirname, '..', 'dist', 'index.html')
+const packagedUrl = pathToFileURL(index)
+let window = null
+let studio
+let shuttingDown = false
+
+function resolveRenderer() {
+  const setting = app.isPackaged ? null : process.env.MAESTRO_DEV_URL
+  if (!setting) return packagedUrl
+  const url = new URL(setting)
+  if (
+    url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    || !url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash
+  ) {
+    throw new Error('MAESTRO_DEV_URL must be an HTTP loopback URL with an explicit port.')
+  }
+  return url
+}
+
+function trustedDocument(value, renderer) {
+  try {
+    const url = new URL(value)
+    if (renderer.protocol === 'file:') {
+      return url.protocol === 'file:' && url.host === renderer.host && url.pathname === renderer.pathname && !url.search
+    }
+    return url.origin === renderer.origin && url.pathname === renderer.pathname && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
+function sendState(state) {
+  if (window && !window.isDestroyed()) window.webContents.send('maestro:change', state)
+}
+
+function registerIpc(renderer) {
+  const commands = {
+    getState: () => studio.getState(),
+    createProject: (args) => studio.createProject(args),
+    saveClip: (args) => studio.saveClip(args),
+    getClip: (args) => studio.getClip(args),
+    startTraining: (args) => studio.startTraining(args),
+    cancelJob: (args) => studio.cancelJob(args),
+    startSynthesis: (args) => studio.startSynthesis(args),
+    getAudio: (args) => studio.getAudio(args),
+    revealModel: async (args) => {
+      const error = await shell.openPath(studio.modelDirectory(args))
+      if (error) throw new Error('The model folder could not be opened.')
+    },
+  }
+  for (const [name, callback] of Object.entries(commands)) {
+    ipcMain.handle(`maestro:${name}`, (event, args) => {
+      if (
+        !window || event.sender !== window.webContents
+        || event.senderFrame !== window.webContents.mainFrame
+        || !trustedDocument(event.senderFrame?.url, renderer)
+      ) {
+        throw new Error('This page cannot access the MaestroAI studio.')
+      }
+      return callback(args)
+    })
+  }
+}
+
+function configurePermissions(renderer) {
+  function fromStudio(contents, details) {
+    return window && contents === window.webContents && details.isMainFrame
+      && trustedDocument(details.requestingUrl ?? contents.getURL(), renderer)
+  }
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => (
+    permission === 'media' && details?.mediaType === 'audio' && Boolean(fromStudio(contents, details))
+  ))
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const microphoneOnly = permission === 'media'
+      && Array.isArray(details?.mediaTypes)
+      && details.mediaTypes.length === 1
+      && details.mediaTypes[0] === 'audio'
+    callback(microphoneOnly && Boolean(fromStudio(contents, details)))
+  })
+  session.defaultSession.setDevicePermissionHandler(() => false)
+  session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => callback(null))
+}
+
+async function createWindow(renderer) {
+  const nextWindow = new BrowserWindow({
+    title: 'MaestroAI',
+    width: 1360,
+    height: 900,
+    minWidth: 780,
+    minHeight: 600,
+    show: !smoke,
+    backgroundColor: '#171805',
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      webviewTag: false,
+      devTools: !app.isPackaged,
+    },
+  })
+  window = nextWindow
+  nextWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const blockNavigation = (event, url) => {
+    if (!trustedDocument(event.url ?? url, renderer)) event.preventDefault()
+  }
+  nextWindow.webContents.on('will-navigate', blockNavigation)
+  nextWindow.webContents.on('will-redirect', blockNavigation)
+  nextWindow.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  nextWindow.on('closed', () => {
+    if (window === nextWindow) window = null
+  })
+
+  await nextWindow.loadURL(renderer.href)
+  if (smoke) {
+    const ready = await nextWindow.webContents.executeJavaScript(`
+      Promise.resolve(window.maestro?.getState()).then((state) =>
+        Boolean(state && Array.isArray(state.projects) && Array.isArray(state.jobs)
+          && Array.isArray(state.models) && state.runtime?.platform)
+      )
+    `)
+    if (!ready) throw new Error('The desktop renderer could not reach the secure preload.')
+    console.log('MaestroAI desktop smoke passed.')
+    app.exit(0)
+  }
+}
+
+function reportStartupError(error) {
+  console.error(error)
+  if (!smoke) dialog.showErrorBox('MaestroAI could not start', error.message)
+  app.exit(1)
+}
+
+if (smoke) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'maestroai-smoke-')))
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!window) return
+    if (window.isMinimized()) window.restore()
+    window.focus()
+  })
+
+  app.whenReady().then(async () => {
+    const renderer = resolveRenderer()
+    const resources = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..')
+    studio = new Studio({
+      directory: path.join(app.getPath('userData'), 'studio'),
+      runner: path.join(resources, 'runners', 'runner.py'),
+      resources,
+    })
+    studio.on('change', sendState)
+    studio.on('storage-error', (error) => console.error('Could not save MaestroAI activity.', error))
+    registerIpc(renderer)
+    configurePermissions(renderer)
+    await createWindow(renderer)
+    app.on('activate', () => {
+      if (!window) createWindow(renderer).catch(reportStartupError)
+    })
+  }).catch(reportStartupError)
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  app.on('before-quit', (event) => {
+    if (shuttingDown || !studio) return
+    event.preventDefault()
+    studio.close().catch((error) => console.error(error)).finally(() => {
+      shuttingDown = true
+      app.quit()
+    })
+  })
+}
