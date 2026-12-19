@@ -1,0 +1,43 @@
+name: Sign macOS release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign-mac:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 40
+    environment: macos-signing
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scripts/stage-uv.mjs darwin-arm64
+      - name: Sign and notarize the Apple silicon DMG
+        run: bash scripts/sign-macos-release.sh
+        env:
+          CSC_LINK: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
+      - run: node scripts/verify-package-notices.mjs --dmg-only
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ForgeMaestro-macOS-arm64-signed
+          path: |
+            release/ForgeMaestro-*-mac-arm64.dmg
+            release/SHA256SUMS-mac
+          if-no-files-found: error

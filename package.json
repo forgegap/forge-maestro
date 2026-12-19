@@ -1,7 +1,7 @@
 {
   "name": "forge-maestro",
   "productName": "ForgeMaestro",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "A local voice recording and model training studio",
   "author": "ForgeGap",
