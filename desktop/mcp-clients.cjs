@@ -10,6 +10,7 @@ const serverName = 'forge-maestro'
 const labels = {
   codex: 'Codex',
   'claude-code': 'Claude Code',
+  'claude-desktop': 'Claude Desktop',
   'grok-build': 'Grok Build',
   other: 'Other client'
 }
@@ -54,7 +55,7 @@ function mcpConfigText(client, launchSpec) {
     ].join('\n') + '\n'
   }
 
-  const config = client === 'other' ? spec : { type: 'stdio', ...spec }
+  const config = client === 'other' || client === 'claude-desktop' ? spec : { type: 'stdio', ...spec }
   return JSON.stringify({ mcpServers: { [serverName]: config } }, null, 2) + '\n'
 }
 
@@ -195,30 +196,46 @@ async function pathInfo(target) {
   }
 }
 
-async function connectGrok(spec, context) {
+async function connectClaudeDesktop(spec, context) {
+  const appData = context.platform === 'darwin'
+    ? context.join(context.home, 'Library', 'Application Support')
+    : context.platform === 'win32' && context.env.APPDATA
+  if (!appData || !context.isAbsolute(appData)) {
+    throw new Error('ForgeMaestro could not find the Claude Desktop settings folder. Copy the configuration to continue.')
+  }
+  const folder = context.join(appData, 'Claude')
+  return installJsonClient('claude-desktop', folder, 'claude_desktop_config.json', spec, context)
+}
+
+function connectGrok(spec, context) {
   const folder = context.join(context.home, '.cursor')
-  const configFile = context.join(folder, 'mcp.json')
+  return installJsonClient('grok-build', folder, 'mcp.json', { type: 'stdio', ...spec }, context)
+}
+
+async function installJsonClient(client, folder, filename, spec, context) {
+  const label = labelFor(client)
+  const configFile = context.join(folder, filename)
   const folderInfo = await pathInfo(folder)
   if (folderInfo && !folderInfo.isDirectory()) {
-    throw new Error('Grok Build uses a linked or unsupported settings folder. Copy the configuration to continue.')
+    throw new Error(`${label} uses a linked or unsupported settings folder. Copy the configuration to continue.`)
   }
   const fileInfo = await pathInfo(configFile)
   if (fileInfo && !fileInfo.isFile()) {
-    throw new Error('Grok Build uses a linked or unsupported MCP configuration file. Copy the configuration to continue.')
+    throw new Error(`${label} uses a linked or unsupported MCP configuration file. Copy the configuration to continue.`)
   }
 
-  const previous = await readConfig(configFile, 'grok-build')
+  const previous = await readConfig(configFile, client)
   if (Boolean(fileInfo) !== Boolean(previous)) {
-    throw new Error('Grok Build changed its settings during installation. Try connecting again.')
+    throw new Error(`${label} changed its settings during installation. Try connecting again.`)
   }
   const config = previous?.config || {}
   const servers = config.mcpServers || {}
-  if (Object.hasOwn(servers, serverName)) return existingInstall('grok-build', servers[serverName], spec)
-  config.mcpServers = { ...servers, [serverName]: { type: 'stdio', ...spec } }
+  if (Object.hasOwn(servers, serverName)) return existingInstall(client, servers[serverName], spec)
+  config.mcpServers = { ...servers, [serverName]: spec }
 
   if (!folderInfo) await fs.mkdir(folder, { mode: 0o700, recursive: true })
   if (!(await pathInfo(folder))?.isDirectory()) {
-    throw new Error('Grok Build changed its settings folder during installation. Try connecting again.')
+    throw new Error(`${label} changed its settings folder during installation. Try connecting again.`)
   }
 
   const temp = await fs.mkdtemp(context.join(folder, '.forge-maestro-'))
@@ -230,7 +247,7 @@ async function connectGrok(spec, context) {
       const current = await pathInfo(configFile)
       if (!current?.isFile() || current.ino !== fileInfo.ino ||
         (await fs.readFile(configFile, 'utf8')) !== previous.text) {
-        throw new Error('Grok Build changed its settings during installation. Try connecting again.')
+        throw new Error(`${label} changed its settings during installation. Try connecting again.`)
       }
       await fs.rename(staged, configFile)
     } else {
@@ -239,7 +256,7 @@ async function connectGrok(spec, context) {
         await fs.link(staged, configFile)
       } catch (error) {
         if (error.code !== 'EEXIST') throw error
-        throw new Error('Grok Build created its settings during installation. Try connecting again.')
+        throw new Error(`${label} created its settings during installation. Try connecting again.`)
       }
     }
   } finally {
@@ -253,6 +270,7 @@ async function installMcpClient(client, launchSpec, options = {}) {
   const handlers = {
     codex: connectCodex,
     'claude-code': connectClaude,
+    'claude-desktop': connectClaudeDesktop,
     'grok-build': connectGrok
   }
   if (!Object.hasOwn(handlers, client)) {
