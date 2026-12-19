@@ -16,6 +16,9 @@ import urllib.request
 import zipfile
 
 
+MAX_SCRIPT_LENGTH = 20_000
+
+
 PLANS = {
     "qwen": {
         "source": ("shisaq", "qwen3-tts-console", "8ff0d62ab6fd3be3228c6f389b447316db3073c8"),
@@ -83,6 +86,8 @@ def validate(request: Any, action: str) -> dict:
     else:
         if not isinstance(request.get("text"), str) or not request["text"].strip():
             raise ValueError("Enter text to synthesize.")
+        if len(request["text"]) > MAX_SCRIPT_LENGTH or "\0" in request["text"]:
+            raise ValueError(f"Enter a script of up to {MAX_SCRIPT_LENGTH:,} characters.")
         if not isinstance(request.get("model"), dict):
             raise ValueError("Choose a trained voice.")
     return request

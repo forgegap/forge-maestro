@@ -9,7 +9,8 @@ const os = require('node:os')
 const ACTIVE = new Set(['queued', 'running'])
 const CATALOG = new Set(['qwen', 'gpt-sovits', 'f5', 'csm'])
 const MAX_CLIP_BYTES = 24 * 1024 * 1024
-const MAX_AUDIO_BYTES = 96 * 1024 * 1024
+const MAX_AUDIO_BYTES = 192 * 1024 * 1024
+const MAX_SCRIPT_CHARS = 20_000
 const LOG_LIMIT = 100
 const TERMINATE_AFTER_MS = 1500
 
@@ -114,11 +115,15 @@ function validateModel(engine, descriptor, workDir, dataDir) {
   }
 }
 
-function readAudio(root, file, limit) {
+function audioPath(root, file, limit) {
   const resolved = pathInside(root, file)
   const stats = fs.statSync(resolved)
   if (!stats.isFile() || stats.size > limit) throw new Error('This audio file cannot be opened.')
-  const buffer = fs.readFileSync(resolved)
+  return resolved
+}
+
+function readAudio(file) {
+  const buffer = fs.readFileSync(file)
   return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
 }
 
@@ -305,7 +310,7 @@ class Studio extends EventEmitter {
     const id = identifier(promptId)
     if (!project.clips.some((clip) => clip.id === id)) throw new Error('This take has not been recorded.')
     const directory = this.#clipDirectory(project.id)
-    return readAudio(directory, path.join(directory, `${id}.wav`), MAX_CLIP_BYTES)
+    return readAudio(audioPath(directory, path.join(directory, `${id}.wav`), MAX_CLIP_BYTES))
   }
 
   #prepareJob(projectId, kind, modelId) {
@@ -323,6 +328,10 @@ class Studio extends EventEmitter {
     }
     const workDir = privateDirectory(this.#jobDirectory(job.id))
     return { job, workDir }
+  }
+
+  projectEngine(projectId) {
+    return this.#project(projectId).engine
   }
 
   startTraining({ projectId, epochs }) {
@@ -360,7 +369,7 @@ class Studio extends EventEmitter {
 
   startSynthesis({ modelId, text, style }) {
     const model = this.#model(modelId)
-    const requestedText = string(text, 'text to speak', 5000)
+    const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
     const requestedStyle = style ? string(style, 'style', 120) : undefined
     const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', model.id)
     this.#run(job, 'synthesize', workDir, {
@@ -504,12 +513,16 @@ class Studio extends EventEmitter {
     active.timer.unref()
   }
 
-  getAudio({ jobId }) {
+  audioFile({ jobId }) {
     const job = this.#job(jobId)
     if (job.kind !== 'synthesis' || job.state !== 'succeeded' || !job.audioPath) {
       throw new Error('This job does not have a finished preview.')
     }
-    return readAudio(this.#jobDirectory(job.id), job.audioPath, MAX_AUDIO_BYTES)
+    return audioPath(this.#jobDirectory(job.id), job.audioPath, MAX_AUDIO_BYTES)
+  }
+
+  getAudio({ jobId }) {
+    return readAudio(this.audioFile({ jobId }))
   }
 
   modelDirectory({ modelId }) {

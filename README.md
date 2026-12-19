@@ -1,14 +1,14 @@
-# MaestroAI
+# Forge Maestro
 
-MaestroAI records, trains and plays back your own voice from a local desktop studio. It uses Mustro’s Glow design system and stores recordings, jobs and checkpoints on your computer.
+MaestroAI, part of ForgeGap, records, trains and plays back your own voice from a local desktop studio. It uses Mustro’s Glow design system and stores recordings, jobs and checkpoints on your computer.
 
 ## Install or build
 
-Download a Mac Apple Silicon or Windows x64 package from the [private releases page](https://github.com/tobidae/MaestroAI/releases), or clone and build with Node.js 22 and pnpm 10.
+Download a Mac Apple Silicon or Windows x64 package from the [private releases page](https://github.com/mustro-ai/forge-maestro/releases), or clone and build with Node.js 22 and pnpm 10.
 
 ```bash
-git clone https://github.com/tobidae/MaestroAI.git
-cd MaestroAI
+git clone https://github.com/mustro-ai/forge-maestro.git
+cd forge-maestro
 pnpm install --frozen-lockfile
 pnpm package:mac
 ```
@@ -17,10 +17,10 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 
 ## Record and train
 
-1. Choose personal or commercial use, select a base model and name the voice project.
+1. Choose personal or commercial use and select a base model. Review the device check, then name the voice project.
 2. In Record, choose a prompt and allow microphone access. Hands-free mode waits for speech followed by silence, saves the take and advances. You can advance manually, pause, return to a previous take, play it back or replace it. The recording corpus includes delivery cues and a separate held-out playback set.
-3. Open Training and start a run. The app downloads the pinned releases, prepares recordings and displays progress from the actual process. A failed or interrupted run retains its log and your original takes.
-4. Open Voice library, select a checkpoint, enter text and generate a WAV. GPT-SoVITS, F5 and Sesame use a matching recorded delivery when available. Qwen uses the voice’s learned delivery. For unusual names and words, record their natural pronunciation in the editable prompts and try a phonetic spelling in playback if needed.
+3. Open Training. The app checks platform support, local storage, RAM, the compute device and the runtime launcher. Resolve any blockers and start a run. The app downloads the pinned releases, prepares recordings and shows progress. A failed or interrupted run retains its log and your original takes.
+4. Open Voice library and select a checkpoint. Paste a script or import a UTF-8 text or Markdown file, up to 20,000 characters. Generate audio, review it and choose an export format. The app supports WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM and AAC. The first export in a format other than WAV can download a local conversion runtime. GPT-SoVITS, F5 and Sesame use a matching recorded delivery when available. Qwen uses the voice’s learned delivery. For unusual names and words, record their natural pronunciation in the editable prompts and try a phonetic spelling in playback if needed.
 
 | Model | License | Training route |
 | --- | --- | --- |
@@ -42,4 +42,4 @@ pnpm build
 pnpm smoke
 ```
 
-This repository tracks the build in [MaestroAI on Linear](https://linear.app/tobiak/project/maestroai-51bc915199cb). The packaged workflow and model licenses have separate checks because a successful app launch does not verify training on every operating system.
+This repository tracks the build in [Forge Maestro on Linear](https://linear.app/tobiak/project/forge-maestro-51bc915199cb). The packaged workflow and model licenses have separate checks because a successful app launch does not verify training on every operating system.

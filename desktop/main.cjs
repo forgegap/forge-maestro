@@ -4,6 +4,8 @@ const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Studio } = require('./studio.cjs')
+const { checkDeviceReadiness } = require('./device.cjs')
+const { AUDIO_FORMATS, exportAudio } = require('./audio-export.cjs')
 
 const smoke = process.env.MAESTRO_SMOKE === '1'
 const index = path.join(__dirname, '..', 'dist', 'index.html')
@@ -42,15 +44,43 @@ function sendState(state) {
 }
 
 function registerIpc(renderer) {
+  const deviceReadiness = (engine) => checkDeviceReadiness({ dataDir: studio.dataDir, engine, uvCommand: studio.uv })
   const commands = {
     getState: () => studio.getState(),
     createProject: (args) => studio.createProject(args),
     saveClip: (args) => studio.saveClip(args),
     getClip: (args) => studio.getClip(args),
-    startTraining: (args) => studio.startTraining(args),
+    getDeviceReadiness: ({ engine }) => deviceReadiness(engine),
+    startTraining: async (args) => {
+      const report = await deviceReadiness(studio.projectEngine(args.projectId))
+      if (!report.ready) {
+        throw new Error(report.issues.find(({ severity }) => severity === 'blocker')?.message ?? 'Review your device check before training.')
+      }
+      return studio.startTraining(args)
+    },
     cancelJob: (args) => studio.cancelJob(args),
     startSynthesis: (args) => studio.startSynthesis(args),
     getAudio: (args) => studio.getAudio(args),
+    exportAudio: async ({ jobId, format }) => {
+      if (typeof format !== 'string' || !Object.hasOwn(AUDIO_FORMATS, format)) {
+        throw new Error('Choose an available audio format.')
+      }
+      const sourcePath = studio.audioFile({ jobId })
+      const { label, extension } = AUDIO_FORMATS[format]
+      const { canceled, filePath } = await dialog.showSaveDialog(window, {
+        title: 'Save spoken script',
+        defaultPath: path.join(app.getPath('downloads'), `maestro-script.${extension}`),
+        filters: [{ name: label, extensions: [extension] }],
+      })
+      if (canceled || !filePath) return null
+      if (path.extname(filePath).toLowerCase() !== `.${extension}`) {
+        throw new Error(`Use .${extension} at the end of the filename for this format.`)
+      }
+      const saved = await exportAudio({
+        sourcePath, destinationPath: filePath, format, dataDir: studio.dataDir, uvPath: studio.uv,
+      })
+      return { name: path.basename(saved.path), format: saved.format }
+    },
     revealModel: async (args) => {
       const error = await shell.openPath(studio.modelDirectory(args))
       if (error) throw new Error('The model folder could not be opened.')

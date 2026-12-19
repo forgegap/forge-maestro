@@ -18,3 +18,5 @@ Qwen loads the speech tokenizer from the same [Qwen 0.6B Base revision](https://
 The smoke tests used short synthetic recordings and checked that each new checkpoint produced valid audio. Voice likeness, pronunciation accuracy, Windows runtime behavior and Linux serving memory remain separate validation tasks.
 
 The runtime definitions are in `runtime.py` and the model revisions are in `engines.py`. For development against an existing environment set `MAESTRO_<ENGINE>_PYTHON`, `MAESTRO_<ENGINE>_SOURCE`, or `MAESTRO_<ENGINE>_BASE`. Engine keys are `QWEN`, `GPT_SOVITS`, `F5` and `CSM`.
+
+Synthesis accepts scripts of up to 20,000 characters. The worker loads the selected voice once, generates bounded passages in order and reports the current part. It writes each passage into a single WAV with short pauses between parts. The desktop app can save the WAV directly or use its local FFmpeg runtime to export MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The conversion runtime downloads on first use. Text and audio stay local.

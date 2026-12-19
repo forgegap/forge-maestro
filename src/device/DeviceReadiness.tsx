@@ -1,0 +1,125 @@
+import { CircleAlert, Monitor, RefreshCw } from 'lucide-react'
+import { useId } from 'react'
+import type { Engine } from '../contracts'
+import './device.css'
+
+export type DeviceReadinessReport = {
+  engine: Engine
+  checkedAt: string
+  ready: boolean
+  device: {
+    platform: string
+    arch: string
+    totalMemoryBytes: number
+    freeMemoryBytes: number
+    freeDiskBytes: number | null
+    accelerator: 'apple-gpu' | 'nvidia-detected' | 'cpu'
+    uvAvailable: boolean
+    nvidia?: { name: string; memoryBytes: number | null } | null
+  }
+  limits: {
+    minimumMemoryBytes: number
+    recommendedMemoryBytes: number
+    minimumDiskBytes: number
+    recommendedDiskBytes: number
+    cachedRuntime: boolean
+    cachedWeights: boolean
+    cachedAssets: boolean
+  }
+  issues: { id: string; severity: 'blocker' | 'recommendation'; message: string }[]
+}
+
+type Props = {
+  report: DeviceReadinessReport | null
+  checking: boolean
+  error?: string
+  onRecheck: () => void
+}
+
+const GiB = 1024 ** 3
+const capacity = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+function space(bytes: number | null): string {
+  return bytes === null ? 'Unavailable' : `${capacity.format(Math.floor(bytes / GiB * 100) / 100)} GiB`
+}
+
+function platformName(platform: string, arch: string): string {
+  if (platform === 'darwin' && arch === 'arm64') return 'macOS · Apple Silicon'
+  if (platform === 'darwin' && arch === 'x64') return 'macOS · Intel or Rosetta'
+  if (platform === 'win32') return `Windows · ${arch}`
+  if (platform === 'linux') return `Linux · ${arch}`
+  return `${platform} · ${arch}`
+}
+
+function computeName(device: DeviceReadinessReport['device']): string {
+  if (device.accelerator === 'apple-gpu') return 'Apple GPU detected'
+  if (device.nvidia) return device.nvidia.name
+  return 'CPU detected'
+}
+
+export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Props) {
+  const id = useId()
+  const status = checking ? 'Checking this device…'
+    : error ? 'Device check unavailable'
+      : !report ? 'Check this device before training'
+        : !report.ready ? 'Action needed before training'
+          : report.issues.length ? 'Ready with recommendations' : 'Ready to train'
+  const tone = error || report?.ready === false ? 'blocked' : report?.ready ? 'ready' : 'pending'
+
+  return (
+    <section className="device-readiness" aria-labelledby={id}>
+      <header className="device-readiness-header">
+        <span className="section-icon" aria-hidden="true"><Monitor size={21} /></span>
+        <div className="device-readiness-heading">
+          <h2 id={id}>Device readiness</h2>
+          <p role="status" className="device-readiness-status" data-tone={checking ? 'pending' : tone}>{status}</p>
+        </div>
+        <button className="button button-secondary device-readiness-recheck" type="button" onClick={onRecheck} disabled={checking}>
+          <RefreshCw size={14} aria-hidden="true" />
+          {report || error ? 'Check again' : 'Check device'}
+        </button>
+      </header>
+      {error && <p className="device-readiness-error" role="alert">{error}</p>}
+      {report && (
+        <div aria-busy={checking}>
+          <dl className="device-readiness-metrics">
+            <div>
+              <dt>Free storage</dt>
+              <dd>{space(report.device.freeDiskBytes)}</dd>
+              <small>{space(report.limits.minimumDiskBytes)} to start · {space(report.limits.recommendedDiskBytes)} recommended</small>
+            </div>
+            <div>
+              <dt>Installed memory</dt>
+              <dd>{space(report.device.totalMemoryBytes)}</dd>
+              <small>{space(report.limits.minimumMemoryBytes)} estimated minimum · {space(report.limits.recommendedMemoryBytes)} recommended</small>
+            </div>
+            <div>
+              <dt>Device</dt>
+              <dd>{platformName(report.device.platform, report.device.arch)}</dd>
+              <small>{computeName(report.device)}{report.device.nvidia?.memoryBytes ? ` · ${space(report.device.nvidia.memoryBytes)} VRAM` : ''}</small>
+            </div>
+            <div>
+              <dt>Setup files</dt>
+              <dd>{report.limits.cachedAssets ? 'Saved locally' : 'Downloads needed'}</dd>
+              <small>
+                {!report.limits.cachedRuntime && !report.limits.cachedWeights ? 'Python packages and model weights'
+                  : !report.limits.cachedRuntime ? 'Python packages'
+                    : !report.limits.cachedWeights ? 'Model weights' : 'Python packages and model weights available'}
+              </small>
+            </div>
+          </dl>
+          {report.issues.length > 0 && (
+            <ul className="device-readiness-issues" aria-label="Device check details">
+              {report.issues.map(({ id: issue, severity, message }) => (
+                <li key={issue} data-severity={severity}>
+                  <CircleAlert size={15} aria-hidden="true" />
+                  <span>{severity === 'blocker' && <strong>Required. </strong>}{message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

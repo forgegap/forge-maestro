@@ -1,9 +1,9 @@
 {
-  "name": "maestroai",
+  "name": "forge-maestro",
   "version": "0.1.0",
   "private": true,
   "description": "A local voice recording and model training studio",
-  "author": "MaestroAI",
+  "author": "ForgeGap",
   "main": "desktop/main.cjs",
   "packageManager": "pnpm@10.30.0",
   "engines": {

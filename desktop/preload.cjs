@@ -14,10 +14,12 @@ contextBridge.exposeInMainWorld('maestro', {
   createProject: send('createProject'),
   saveClip: send('saveClip'),
   getClip: sendBytes('getClip'),
+  getDeviceReadiness: send('getDeviceReadiness'),
   startTraining: send('startTraining'),
   cancelJob: send('cancelJob'),
   startSynthesis: send('startSynthesis'),
   getAudio: sendBytes('getAudio'),
+  exportAudio: send('exportAudio'),
   revealModel: send('revealModel'),
   onChange(callback) {
     if (typeof callback !== 'function') throw new TypeError('A change callback is required.')

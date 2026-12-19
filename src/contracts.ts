@@ -1,3 +1,8 @@
+import type { DeviceReadinessReport } from './device/DeviceReadiness'
+
+export const MAX_SCRIPT_CHARS = 20_000
+export type AudioFormat = 'wav' | 'mp3' | 'm4a' | 'flac' | 'ogg' | 'opus' | 'aiff' | 'webm' | 'aac'
+
 export type Use = 'personal' | 'commercial'
 export type Engine = 'qwen' | 'gpt-sovits' | 'f5' | 'csm'
 export type Clip = { id: string; text: string; style: string; durationMs: number }
@@ -34,10 +39,12 @@ export interface Maestro {
   createProject(input: { name: string; use: Use; engine: Engine }): Promise<Project>
   saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<unknown>
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
+  getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
   startTraining(input: { projectId: string; epochs: number }): Promise<Job>
   cancelJob(input: { jobId: string }): Promise<unknown>
   startSynthesis(input: { modelId: string; text: string; style?: string }): Promise<Job>
   getAudio(input: { jobId: string }): Promise<ArrayBuffer | Uint8Array>
+  exportAudio(input: { jobId: string; format: AudioFormat }): Promise<{ name: string; format: AudioFormat } | null>
   revealModel(input: { modelId: string }): Promise<unknown>
   onChange(callback: () => void): () => void
 }

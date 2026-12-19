@@ -13,6 +13,7 @@ import shutil
 import sys
 
 from runtime import env_key, hf_snapshot, launch, progress, roots, safe_speaker, source_for
+from speech import write_script
 
 
 QWEN_REPO = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
@@ -110,18 +111,6 @@ def model_reference(model, request):
     return reference
 
 
-def save_wave(work, audio, sample_rate):
-    import numpy as np
-    import soundfile as sf
-
-    audio = np.asarray(audio)
-    if audio.size == 0 or not np.all(np.isfinite(audio)):
-        raise ValueError("The model returned invalid audio.")
-    filename = work / "preview.wav"
-    sf.write(filename, audio, sample_rate)
-    return str(filename)
-
-
 def normalize_qwen_recordings(clips, work):
     import numpy as np
     import soundfile as sf
@@ -211,11 +200,11 @@ def qwen_synthesize(request):
     tts = Qwen3TTSModel.from_pretrained(
         model["checkpoint"], device_map="cpu", dtype=torch.float32, attn_implementation="sdpa",
     )
-    progress("Speaking")
-    wavs, rate = tts.generate_custom_voice(
-        text=request["text"], language="English", speaker=model["speaker"],
-    )
-    return save_wave(work, wavs[0], rate)
+    def render(text):
+        wavs, rate = tts.generate_custom_voice(text=text, language="English", speaker=model["speaker"])
+        return wavs[0], rate
+
+    return write_script(work, request["text"], render)
 
 
 def gpt_weights(request):
@@ -430,13 +419,16 @@ def gpt_synthesize(request):
             "t2s_weights_path": model["semantic"], "vits_weights_path": model["acoustic"],
         }}), encoding="utf-8")
         voice = TTS(TTS_Config(str(config_path)))
-        progress("Speaking")
-        rate, audio = next(voice.run({
-            "text": request["text"], "text_lang": "en", "ref_audio_path": ref["path"],
-            "prompt_text": ref["text"], "prompt_lang": "en", "text_split_method": "cut5",
-            "batch_size": 1, "streaming_mode": False, "parallel_infer": True, "use_flash_attention": False,
-        }))
-    return save_wave(work, audio, rate)
+
+        def render(text):
+            rate, audio = next(voice.run({
+                "text": text, "text_lang": "en", "ref_audio_path": ref["path"],
+                "prompt_text": ref["text"], "prompt_lang": "en", "text_split_method": "cut5",
+                "batch_size": 1, "streaming_mode": False, "parallel_infer": True, "use_flash_attention": False,
+            }))
+            return audio, rate
+
+        return write_script(work, request["text"], render)
 
 
 def f5_train(request):
@@ -500,9 +492,11 @@ def f5_synthesize(request):
         model="F5TTS_v1_Base", ckpt_file=model["checkpoint"], vocab_file=model["vocabulary"],
         device="cpu", vocoder_local_path=str(vocos), use_ema=False,
     )
-    progress("Speaking")
-    audio, rate, _ = tts.infer(ref_file=ref["path"], ref_text=ref["text"], gen_text=request["text"])
-    return save_wave(work, audio, rate)
+    def render(text):
+        audio, rate, _ = tts.infer(ref_file=ref["path"], ref_text=ref["text"], gen_text=text)
+        return audio, rate
+
+    return write_script(work, request["text"], render)
 
 
 def csm_train(request):
@@ -554,12 +548,15 @@ def csm_synthesize(request):
     if model.get("references"):
         reference = model_reference(model, request)
         context.append(Segment(speaker=0, text=reference["text"], audio_path=Path(reference["path"])))
-    progress("Speaking")
-    audio = generate(
-        voice, text=request["text"], speaker=0, context=context, max_audio_length_ms=45_000,
-        sampler=make_sampler(temp=0.8, top_k=50),
-    )
-    return save_wave(work, audio, 24000)
+
+    def render(text):
+        audio = generate(
+            voice, text=text, speaker=0, context=context, max_audio_length_ms=45_000,
+            sampler=make_sampler(temp=0.8, top_k=50),
+        )
+        return audio, 24000
+
+    return write_script(work, request["text"], render)
 
 
 def execute(action, request):

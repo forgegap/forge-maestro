@@ -1,0 +1,57 @@
+const assert = require('node:assert/strict')
+const { mkdtemp, mkdir, rm, writeFile } = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { test } = require('node:test')
+const { buildDeviceReadinessReport, checkDeviceReadiness } = require('./device.cjs')
+
+const GiB = 1024 ** 3
+const mac = {
+  platform: 'darwin', arch: 'arm64', totalMemoryBytes: 16 * GiB, freeMemoryBytes: 4 * GiB,
+  freeDiskBytes: 4 * GiB, accelerator: 'apple-gpu', uvAvailable: true, nvidia: null,
+}
+
+test('new downloads require additional disk space without blocking a cached engine', () => {
+  const cold = buildDeviceReadinessReport('qwen', mac, { cachedRuntime: false, cachedWeights: false })
+  const warm = buildDeviceReadinessReport('qwen', mac, { cachedRuntime: true, cachedWeights: true })
+
+  assert.equal(cold.ready, false)
+  assert.equal(cold.issues.find((issue) => issue.id === 'disk-minimum')?.severity, 'blocker')
+  assert.equal(warm.ready, true)
+  assert.equal(warm.limits.cachedAssets, true)
+  assert.equal(warm.issues.find((issue) => issue.id === 'disk-recommended')?.severity, 'recommendation')
+})
+
+test('missing uv and an unsupported model block while resource estimates remain advisory', () => {
+  const unknownDisk = { ...mac, freeDiskBytes: null, totalMemoryBytes: 8 * GiB }
+  const assets = { cachedRuntime: true, cachedWeights: true }
+  const report = buildDeviceReadinessReport('csm', unknownDisk, assets)
+  assert.equal(report.ready, true)
+  assert.deepEqual(report.issues.map(({ id, severity }) => [id, severity]), [
+    ['disk-unknown', 'recommendation'],
+    ['memory', 'recommendation'],
+  ])
+
+  const windows = { ...unknownDisk, platform: 'win32', arch: 'x64', accelerator: 'cpu', uvAvailable: false }
+  const blocked = buildDeviceReadinessReport('csm', windows, assets)
+  assert.equal(blocked.ready, false)
+  assert.deepEqual(blocked.issues.filter(({ severity }) => severity === 'blocker').map(({ id }) => id), ['platform', 'uv'])
+})
+
+test('probes the storage volume and detects a prepared runtime without assuming weights are cached', async (t) => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'forge-maestro-device-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const runtime = path.join(dataDir, 'runtimes', 'qwen', 'python312-v1')
+  const executable = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
+  await mkdir(path.dirname(path.join(runtime, executable)), { recursive: true })
+  await writeFile(path.join(runtime, executable), '')
+  await writeFile(path.join(runtime, '.maestro-ready'), '')
+
+  const report = await checkDeviceReadiness({ dataDir, engine: 'qwen', uvCommand: path.join(dataDir, 'missing-uv') })
+  assert.equal(report.device.platform, process.platform)
+  assert.equal(report.device.arch, process.arch)
+  assert.ok(report.device.freeDiskBytes > 0)
+  assert.equal(report.device.uvAvailable, false)
+  assert.equal(report.limits.cachedRuntime, true)
+  assert.equal(report.limits.cachedWeights, false)
+})
