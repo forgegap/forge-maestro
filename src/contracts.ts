@@ -49,6 +49,7 @@ export interface Maestro {
   saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<Clip>
   setRecordingLevel(input: { projectId: string; level: RecordingLevel }): Promise<Project>
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
+  checkTakeSounds(input: { projectId: string; clipIds: string[] }): Promise<Record<string, { label: string; atMs: number }[]>>
   getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
   startPreparation(input: { engine: Engine }): Promise<Job>
   startTraining(input: { projectId: string; epochs: number }): Promise<Job>

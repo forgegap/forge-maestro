@@ -6,6 +6,8 @@ import {
 import { engines } from "../catalog";
 import type { Project } from "../contracts";
 import { AudioImports } from "./AudioImports";
+import { FinishSession, type ReviewClip } from "./FinishSession";
+import { useTakeReview } from "./take-review";
 import { RecordingProgress } from "./RecordingProgress";
 import { AUDIO_FILE_ACCEPT, importAudio, openMicrophone, SpeechCapture, type Take } from "./capture";
 import { promptsForLevel, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
@@ -13,6 +15,7 @@ import "./recording.css";
 
 type Section = "training" | "reference";
 type Source = "record" | "import";
+type View = "capture" | "finish" | "review";
 type Phase = "idle" | "connecting" | "listening" | "saving";
 type AfterSave = "advance" | "pause";
 type ActivePrompt = { prompt: Prompt; text: string; section: Section; index: number };
@@ -57,10 +60,16 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
   const [source, setSource] = useState<Source>("record");
+  const [view, setView] = useState<View>("capture");
+  const [extraLine, setExtraLine] = useState<Prompt | null>(null);
+  const captureHeading = useRef<HTMLHeadingElement>(null);
+  const returningToCapture = useRef(false);
+  const ending = useRef(false);
   const [importing, setImporting] = useState(false);
   const [level, setLevel] = useState<RecordingLevel>(project.recordingLevel ?? "balanced");
   const [settingLevel, setSettingLevel] = useState(false);
-  const trainingQueue = promptsForLevel(level);
+  const plannedLines = promptsForLevel(level);
+  const trainingQueue = extraLine && !plannedLines.some(line => line.id === extraLine.id) ? [...plannedLines, extraLine] : plannedLines;
   const queues = { training: trainingQueue, reference: referencePrompts };
   const queuesRef = useRef(queues);
   const firstMissing = trainingQueue.findIndex((prompt) => !clips[prompt.id]);
@@ -97,10 +106,13 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const text = (prompt.cue ? customText[prompt.id] : prompt.text) ?? "";
   const current = clips[prompt.id];
   const canAdvance = index < queue.length - 1;
-  const recordedCount = queue.filter((item) => clips[item.id]).length;
+  const script = section === "training" ? plannedLines : referencePrompts;
+  const recordedCount = script.filter(item => clips[item.id]).length;
   const guide = engines[project.engine].recording;
   const samples = Object.values(clips).filter(clip => !/^T\d/i.test(clip.id));
   const savedMs = samples.reduce((sum, clip) => sum + clip.durationMs, 0);
+  const plannedCount = plannedLines.filter(line => clips[line.id]).length;
+  const takeReview = useTakeReview(project.id, samples);
   const captureActive = phase === "listening" && recorded.hasSpeech;
   const liveMs = Math.max(0, recorded.seconds * 1000 - (current?.durationMs ?? 0));
 
@@ -120,6 +132,13 @@ export default function RecordingSession({ project, onDone }: { project: Project
   }, []);
 
   useEffect(() => {
+    if (view === "capture" && returningToCapture.current) {
+      returningToCapture.current = false;
+      captureHeading.current?.focus();
+    }
+  }, [view]);
+
+  useEffect(() => {
     const button = selected.current;
     const list = button?.closest("ol");
     if (!button || !list) return;
@@ -127,7 +146,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
     const viewport = list.getBoundingClientRect();
     if (row.top < viewport.top) list.scrollTop -= viewport.top - row.top;
     if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom;
-  }, [index, section]);
+  }, [index, section, view]);
 
   function stopPlayback() {
     playbackRequest.current++;
@@ -199,6 +218,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
       projectId: project.id, promptId: id, text, style, durationMs: take.durationMs, wav: take.wav,
     });
     if (!mounted.current) return;
+    takeReview.invalidate(clip.id);
     clipsRef.current = { ...clipsRef.current, [clip.id]: clip };
     setClips(clipsRef.current);
   }
@@ -212,6 +232,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
       if (!mounted.current) return;
       const nextQueue = promptsForLevel(next);
       queuesRef.current = { ...queuesRef.current, training: nextQueue };
+      setExtraLine(null);
       setLevel(next);
       selectPrompt("training", Math.max(0, nextQueue.findIndex(prompt => !clipsRef.current[prompt.id])));
     } catch (cause) {
@@ -239,8 +260,17 @@ export default function RecordingSession({ project, onDone }: { project: Project
     setError("");
     setPhase("saving");
     try {
+      const newLine = !clipsRef.current[active.prompt.id];
       await storeTake(active.prompt.id, active.text, active.prompt.style, take);
       if (!mounted.current) return false;
+      const planComplete = newLine && active.section === "training"
+        && plannedLines.some(line => line.id === active.prompt.id)
+        && plannedLines.every(line => clipsRef.current[line.id]);
+      if (planComplete) {
+        stopCapture();
+        setView("finish");
+        return true;
+      }
       const nextPrompt = queuesRef.current[active.section].findIndex((item, i) => i > active.index && !clipsRef.current[item.id]);
       if (next === "advance" && nextPrompt >= 0) {
         selectPrompt(active.section, nextPrompt);
@@ -326,8 +356,8 @@ export default function RecordingSession({ project, onDone }: { project: Project
     }
   }
 
-  async function play(clipId: string) {
-    if (playingClip === clipId) {
+  async function play(clipId: string, atMs?: number) {
+    if (playingClip === clipId && atMs === undefined) {
       stopPlayback();
       return;
     }
@@ -342,6 +372,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
       const file = new Uint8Array(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes);
       const url = URL.createObjectURL(new Blob([file], { type: "audio/wav" }));
       const audio = new Audio(url);
+      if (atMs !== undefined) audio.currentTime = Math.max(0, atMs / 1000 - 0.35);
       playback.current = { audio, url };
       audio.onended = () => {
         if (playback.current?.audio === audio) stopPlayback();
@@ -377,16 +408,70 @@ export default function RecordingSession({ project, onDone }: { project: Project
     }
   }
 
-  async function finish() {
-    if (disabled || saving.current) return;
-    const failed = failedTake.current;
-    if (failed && !await save(failed.take, failed.active, "pause")) return;
-    const active = target.current;
-    const take = buffer.current?.take();
-    if (take && active && !await save(take, active, "pause")) return;
-    stopCapture();
+  async function leaveCapture(destination: "finish" | "project") {
+    if (disabled || saving.current || ending.current) return;
+    ending.current = true;
+    try {
+      const failed = failedTake.current;
+      if (failed && !await save(failed.take, failed.active, "pause")) return;
+      const active = target.current;
+      const take = buffer.current?.take();
+      if (take && active && !await save(take, active, "pause")) return;
+      stopCapture();
+      stopPlayback();
+      if (destination === "project") onDone();
+      else setView("finish");
+    } finally {
+      ending.current = false;
+    }
+  }
+
+  function showCapture() {
+    returnToCapture();
+    setView("capture");
+  }
+
+  function returnToCapture() {
     stopPlayback();
-    onDone();
+    setError("");
+    returningToCapture.current = true;
+  }
+
+  function openReviewLine(id: string) {
+    const ref = referencePrompts.findIndex(line => line.id === id);
+    const line = trainingPrompts.find(prompt => prompt.id === id);
+    if (id.startsWith("I-") && clipsRef.current[id]) {
+      returnToCapture();
+      setSource("import");
+      setView("capture");
+      return;
+    }
+    if (ref < 0 && !line) return;
+    returnToCapture();
+    setSource("record");
+    if (ref >= 0) {
+      jump("reference", ref);
+    } else if (line) {
+      const plannedAt = plannedLines.findIndex(prompt => prompt.id === id);
+      const extra = plannedAt >= 0 ? null : line;
+      setExtraLine(extra);
+      queuesRef.current = { ...queuesRef.current, training: extra ? [...plannedLines, extra] : plannedLines };
+      jump("training", plannedAt >= 0 ? plannedAt : plannedLines.length);
+    }
+    setView("capture");
+  }
+
+  function reviewClips(): ReviewClip[] {
+    const selectedPlan = new Set(plannedLines.map(line => line.id));
+    const training = trainingPrompts
+      .filter(line => selectedPlan.has(line.id) || clips[line.id])
+      .map(line => ({ id: line.id, text: clips[line.id]?.text || customText[line.id] || line.text || line.cue || "",
+        style: line.style, section: "training" as const, durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+    const references = referencePrompts.map(line => ({ ...line, section: "reference" as const,
+      durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+    const imports = samples.filter(clip => clip.id.startsWith("I-"))
+      .map(clip => ({ ...clip, section: "import" as const, ...takeReview.get(clip.id) }));
+    return [...training, ...references, ...imports];
   }
 
   const phaseText =
@@ -397,16 +482,25 @@ export default function RecordingSession({ project, onDone }: { project: Project
 
   return (
     <section className="recording-session" aria-label="Recording studio">
+      {view !== "capture" && <>
+        <FinishSession mode={view} clips={reviewClips()} totalLines={plannedLines.length} recordedLines={plannedCount}
+          savedMs={savedMs} scan={takeReview.scan} soundScan={takeReview.soundScan} playingClip={playingClip}
+          onFinish={() => { stopPlayback(); onDone(); }} onReview={() => setView("review")}
+          onBack={showCapture} onCheck={() => void takeReview.check()} onCheckSounds={() => void takeReview.checkSounds()}
+          onPlay={(id, atMs) => void play(id, atMs)} onOpenLine={openReviewLine} />
+        {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
+      </>}
+      <div className="rec-capture-view" hidden={view !== "capture"}>
       <header className="rec-page-header">
         <div>
-          <button type="button" className="rec-back" onClick={() => void finish()} disabled={disabled}>
+          <button type="button" className="rec-back" onClick={() => void leaveCapture("project")} disabled={disabled}>
             <ArrowLeft size={16} aria-hidden="true" /> {project.name}
           </button>
-          <h1>Recording studio</h1>
+          <h1 ref={captureHeading} tabIndex={-1}>Recording studio</h1>
           <p>Read from a script or bring your own takes. Your recordings stay on this device.</p>
         </div>
-        <button type="button" className="button button-secondary" onClick={() => void finish()} disabled={disabled}>
-          Finish session <ArrowRight size={16} aria-hidden="true" />
+        <button type="button" className="button button-secondary" onClick={() => void leaveCapture("finish")} disabled={disabled}>
+          Finish recording <ArrowRight size={16} aria-hidden="true" />
         </button>
       </header>
 
@@ -455,7 +549,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
           <div className="rec-prompt" key={prompt.id}>
             <div className="rec-prompt-meta">
               <span className="rec-delivery">{prompt.style}</span>
-              <span>Line {index + 1} of {queue.length}</span>
+              <span>{section === "training" && index >= script.length ? "From another plan" : `Line ${index + 1} of ${script.length}`}</span>
             </div>
             {prompt.cue ? (
               <div className="rec-custom">
@@ -556,8 +650,8 @@ export default function RecordingSession({ project, onDone }: { project: Project
             <button type="button" aria-pressed={section === "reference"} onClick={() => jump("reference")} disabled={disabled}>References</button>
           </div>
           <div className="rec-progress">
-            <progress value={recordedCount} max={queue.length} aria-label="Recorded lines" />
-            <span>{recordedCount} of {queue.length} lines saved</span>
+            <progress value={recordedCount} max={script.length} aria-label="Recorded lines" />
+            <span>{recordedCount} of {script.length} lines saved</span>
           </div>
           <ol className="rec-prompt-list">
             {queue.map((item, i) => (
@@ -580,6 +674,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
           </ol>
         </section>
         </aside>
+      </div>
       </div>
     </section>
   );

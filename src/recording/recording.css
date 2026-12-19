@@ -425,3 +425,5 @@
 @media (max-width: 550px) {
   .rec-plan-options { grid-template-columns: minmax(0, 1fr); }
 }
+
+.rec-capture-view[hidden] { display: none; }
