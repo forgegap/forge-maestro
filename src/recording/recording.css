@@ -39,7 +39,7 @@
 .rec-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(245px, 31%);
-  align-items: stretch;
+  align-items: start;
   gap: 16px;
 }
 
