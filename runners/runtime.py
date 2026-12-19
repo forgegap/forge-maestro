@@ -1,0 +1,216 @@
+"""Provision pinned training environments and public model assets in app storage."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from typing import Any
+import urllib.request
+import zipfile
+
+
+PLANS = {
+    "qwen": {
+        "source": ("shisaq", "qwen3-tts-console", "8ff0d62ab6fd3be3228c6f389b447316db3073c8"),
+        "packages": ["qwen-tts==0.1.1", "torch==2.16.0", "torchaudio==2.11.1"],
+    },
+    "gpt-sovits": {
+        "source": ("bilibili", "GPT-SoVITS", "6d51ffceafbf240145619af4c92408a6e54b7924"),
+        "packages": [
+            "torch==2.8.0", "torchaudio==2.8.0", "transformers==4.57.1", "numpy<2",
+            "scipy", "librosa==0.10.2", "pytorch-lightning>=2.4", "torchmetrics<=1.5",
+            "ffmpeg-python", "tqdm", "cn2an", "pypinyin", "pyopenjtalk", "g2p_en",
+            "sentencepiece", "peft<0.18", "PyYAML", "chardet", "psutil", "jieba_fast", "jieba",
+            "split-lang", "fast_langdetect>=0.3.1", "wordsegment", "rotary_embedding_torch",
+            "ToJyutping", "g2pk2", "ko_pron", "opencc-python-reimplemented", "python_mecab_ko",
+            "x_transformers", "resampy", "onnxruntime", "soundfile", "matplotlib", "tensorboard",
+            "pandas", "gradio<5", "imageio-ffmpeg",
+        ],
+    },
+    "f5": {
+        "source": ("SWivid", "F5-TTS", "51d0a029e9d36bdc5a06433a5a0f9cf64e734870"),
+        "packages": ["torch==2.8.0", "torchaudio==2.8.0", "imageio-ffmpeg"],
+        "editable": True,
+    },
+    "csm": {
+        "source": ("senstella", "csm-mlx", "4e469001b2f881e588d267e27ad8a5fafd815b67"),
+        "packages": ["mlx==0.25.2", "mlx-lm==0.24.1", "moshi-mlx==0.2.3", "click<8.2"],
+        "editable": True,
+    },
+}
+
+
+def output(kind: str, **values: Any) -> None:
+    print(json.dumps({"type": kind, **values}, ensure_ascii=True), flush=True)
+
+
+def progress(stage: str, value: float | None = None) -> None:
+    output("progress", stage=stage, progress=value)
+
+
+def validate(request: Any, action: str) -> dict:
+    if not isinstance(request, dict) or request.get("engine") not in PLANS:
+        raise ValueError("Select a supported model.")
+    for name in ("dataDir", "workDir"):
+        if not isinstance(request.get(name), str) or not Path(request[name]).is_absolute():
+            raise ValueError(f"{name} must be an absolute path.")
+        request[name] = str(Path(request[name]).resolve())
+    if action == "train":
+        if not isinstance(request.get("speakerName"), str) or not request["speakerName"].strip():
+            raise ValueError("Enter a speaker name.")
+        epochs = request.get("epochs")
+        if not isinstance(epochs, int) or isinstance(epochs, bool) or not 1 <= epochs <= 100:
+            raise ValueError("Choose between 1 and 100 training epochs.")
+        if not isinstance(request.get("clips"), list) or not request["clips"]:
+            raise ValueError("Record at least one clip before training.")
+        if request["engine"] == "gpt-sovits" and len(request["clips"]) < 2:
+            raise ValueError("GPT-SoVITS needs at least two usable recordings.")
+        for clip in request["clips"]:
+            if not isinstance(clip, dict) or not isinstance(clip.get("text"), str) or not clip["text"].strip():
+                raise ValueError("Every clip needs a transcript.")
+            if not isinstance(clip.get("path"), str) or not Path(clip["path"]).is_file():
+                raise ValueError("A recording file is missing.")
+    else:
+        if not isinstance(request.get("text"), str) or not request["text"].strip():
+            raise ValueError("Enter text to synthesize.")
+        if not isinstance(request.get("model"), dict):
+            raise ValueError("Choose a trained voice.")
+    return request
+
+
+def roots(request: dict) -> tuple[Path, Path]:
+    cache = Path(request["dataDir"]) / "runtimes" / request["engine"]
+    work = Path(request["workDir"])
+    cache.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
+    return cache, work
+
+
+def source_for(request: dict) -> Path:
+    cache, _ = roots(request)
+    owner, repo, commit = PLANS[request["engine"]]["source"]
+    override = os.environ.get(f"MAESTRO_{env_key(request)}_SOURCE")
+    if override:
+        source = Path(override).resolve()
+        if not source.is_dir():
+            raise FileNotFoundError(f"Model source folder is missing: {source}")
+        return source
+    source = cache / f"source-{commit[:10]}"
+    if source.is_dir():
+        return source
+    progress("Downloading model training code")
+    url = f"https://codeload.github.com/{owner}/{repo}/zip/{commit}"
+    with tempfile.TemporaryDirectory(dir=cache) as temp:
+        archive = Path(temp) / "source.zip"
+        with urllib.request.urlopen(url, timeout=90) as response, archive.open("wb") as file:
+            shutil.copyfileobj(response, file)
+        with zipfile.ZipFile(archive) as bundle:
+            top = repo + "-" + commit
+            for member in bundle.infolist():
+                path = Path(member.filename)
+                if path.is_absolute() or ".." in path.parts or path.parts[0] != top:
+                    raise ValueError("The training code archive contains an unexpected path.")
+            bundle.extractall(temp)
+        if not source.exists():
+            try:
+                (Path(temp) / top).replace(source)
+            except OSError:
+                if not source.is_dir():
+                    raise
+    return source
+
+
+def env_key(request: dict) -> str:
+    return request["engine"].replace("-", "_").upper()
+
+
+def runtime_for(request: dict) -> Path:
+    engine = request["engine"]
+    if engine == "csm" and (sys.platform != "darwin" or platform.machine() != "arm64"):
+        raise RuntimeError("Sesame CSM training and playback require an Apple Silicon Mac.")
+    cache, _ = roots(request)
+    override = os.environ.get(f"MAESTRO_{env_key(request)}_PYTHON")
+    if override:
+        return Path(override)
+    source = source_for(request)
+    env = cache / "python312-v1"
+    python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    marker = env / ".maestro-ready"
+    if python.is_file() and marker.is_file():
+        return python
+    uv = os.environ.get("MAESTRO_UV") or shutil.which("uv")
+    if not uv:
+        raise RuntimeError("Install uv or reopen MaestroAI with its bundled runtime enabled.")
+    progress("Preparing the local Python runtime")
+    launch([uv, "venv", "--allow-existing", "--python", "3.12", str(env)], env={"UV_CACHE_DIR": str(cache / "uv-cache")})
+    packages = list(PLANS[engine]["packages"])
+    if PLANS[engine].get("editable"):
+        packages += ["-e", str(source) + ("[cli]" if engine == "csm" else "")]
+    launch(
+        [uv, "pip", "install", "--python", str(python), *packages],
+        env={"UV_CACHE_DIR": str(cache / "uv-cache")},
+    )
+    marker.touch()
+    return python
+
+
+def launch(args, *, cwd=None, env=None, log_progress=None, report_worker=False):
+    """Stream stdout and preserve useful failures while leaving termination to the desktop job group."""
+    code_lines = []
+    child = subprocess.Popen(
+        [str(arg) for arg in args],
+        cwd=cwd,
+        env={**os.environ, "PYTHONUNBUFFERED": "1", **(env or {})},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    worker_error = False
+    assert child.stdout is not None
+    with child.stdout:
+        for line in child.stdout:
+            print(line.rstrip("\r\n"), flush=True)
+            code_lines.append(line.strip())
+            code_lines = code_lines[-16:]
+            if report_worker and line.startswith('{"type": "error"'):
+                worker_error = True
+            if log_progress:
+                log_progress(line)
+    if child.wait():
+        if worker_error:
+            raise SystemExit(child.returncode)
+        last = next((line for line in reversed(code_lines) if line), "")
+        raise RuntimeError(f"Local command exited with status {child.returncode}. {last}".strip())
+
+
+def hf_snapshot(request, label, repo, revision, patterns=None) -> Path:
+    from huggingface_hub import snapshot_download
+
+    cache, _ = roots(request)
+    dest = cache / "weights" / label
+    marker = dest / f".maestro-{revision}"
+    if marker.is_file():
+        return dest
+    progress(f"Downloading {label} weights")
+    snapshot_download(
+        repo_id=repo,
+        revision=revision,
+        local_dir=dest,
+        allow_patterns=patterns,
+    )
+    marker.touch()
+    return dest
+
+
+def safe_speaker(name: str) -> str:
+    return re.sub(r"[^a-z0-9_]+", "_", name.lower()).strip("_")[:64] or "maestro_voice"
