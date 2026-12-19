@@ -38,7 +38,7 @@ function duration(ms: number) {
 }
 
 function dateLabel(date: string) {
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(date))
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date))
 }
 
 function isActive(job: Job) {
@@ -154,7 +154,7 @@ function Setup({ runtime, onCreate, onClose }: {
   </div>
 }
 
-function JobCard({ job, label, cancel }: { job: Job; label: string; cancel: () => void }) {
+function JobCard({ job, label, cancel, openVoice }: { job: Job; label: string; cancel: () => void; openVoice?: () => void }) {
   const [showLogs, setShowLogs] = useState(false)
   const logs = useRef<HTMLPreElement>(null)
   const active = isActive(job)
@@ -173,6 +173,7 @@ function JobCard({ job, label, cancel }: { job: Job; label: string; cancel: () =
     {active && <div className="job-progress"><progress max={100} value={value ?? undefined} aria-label={job.stage} />{value !== null && <span>{value}%</span>}</div>}
     {job.error && <p className="error" role="alert">{job.error}</p>}
     <div className="job-actions">
+      {openVoice && <button className="button button-secondary" onClick={openVoice}>Open voice <ArrowRight size={16} /></button>}
       {job.logs.length > 0 && <button className="button button-ghost" onClick={() => setShowLogs(!showLogs)} aria-expanded={showLogs}>{showLogs ? 'Hide logs' : 'View logs'} <ChevronDown size={15} /></button>}
       {active && <button className="button button-ghost" onClick={cancel}>Cancel</button>}
     </div>
@@ -193,9 +194,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   const [audio, setAudio] = useState('')
   const last = state.jobs.find(job => job.kind === 'synthesis' && job.modelId === selected.id)
   const busy = state.jobs.some(isActive)
-  const parent = state.projects.find(project => project.id === selected.projectId)
-  const styles = Array.from(new Set(parent?.clips.filter(clip => clip.id.startsWith('R')).map(clip => clip.style) ?? []))
-  const allowsStyle = selected.engine === 'gpt-sovits' || selected.engine === 'f5' || selected.engine === 'csm'
+  const styles = selected.styles
 
   useEffect(() => {
     if (!last || last.state !== 'succeeded') return
@@ -213,7 +212,12 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   return <div className="library-layout">
     <section className="model-list" aria-label="Trained voices">
       {models.map(model => <button key={model.id} className={`card voice-select ${selected.id === model.id ? 'chosen' : ''}`} aria-pressed={selected.id === model.id}
-        onClick={() => { setSelected(model); setAudio(''); setStyle('') }}>
+        onClick={() => {
+          if (selected.id === model.id) return
+          setSelected(model)
+          setAudio('')
+          setStyle('')
+        }}>
         <span className="section-icon"><AudioLines size={22} /></span>
         <span><strong>{model.name}</strong><span>{engines[model.engine].name} · {dateLabel(model.createdAt)}</span></span>
       </button>)}
@@ -231,16 +235,16 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
           {evaluationPrompts.filter(prompt => prompt.text).map(prompt => <option value={prompt.id} key={prompt.id}>{prompt.text}</option>)}
         </select>
       </label>}
-      {allowsStyle && styles.length > 0 && <label className="sample-label">Reference delivery
+      {styles.length > 0 && <label className="sample-label">Reference delivery
         <select className="field" value={style} onChange={event => setStyle(event.target.value)}>
           <option value="">Default reference</option>
-          {styles.map(name => <option value={name} key={name}>{name}</option>)}
+          {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
         </select>
       </label>}
       <div className="player-actions">
         <button className="button button-primary" disabled={busy || !text.trim()} onClick={() => {
           setAudio('')
-          void run(() => window.maestro.startSynthesis({ modelId: selected.id, text: text.trim(), ...(allowsStyle && style ? { style } : {}) }))
+          void run(() => window.maestro.startSynthesis({ modelId: selected.id, text: text.trim(), ...(style ? { style } : {}) }))
         }}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
         <button className="button button-ghost" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={17} /> Model files</button>
       </div>
@@ -317,6 +321,12 @@ export default function App() {
   const recordedMs = project?.clips.filter(clip => !clip.id.startsWith('R')).reduce((sum, clip) => sum + clip.durationMs, 0) ?? 0
   const trainingExists = Boolean(state.jobs.some(isActive))
   const engine = project ? engines[project.engine] : undefined
+  const minimumClips = project?.engine === 'gpt-sovits' ? 2 : 1
+
+  function openVoice(id: string) {
+    setModelId(id)
+    go('library')
+  }
 
   async function train() {
     if (!project || !engine || busy || trainingExists) return
@@ -367,7 +377,7 @@ export default function App() {
             <section className="card metric-card"><span className="section-icon"><Mic size={22} /></span><div><h2>Recordings</h2><p>{count} of {total} training prompts · {duration(recordedMs)} recorded</p></div><progress max={Math.max(total, 1)} value={count} aria-label="Training prompts recorded" /></section>
             <section className="card metric-card"><span className="section-icon"><Sparkles size={22} /></span><div><h2>{engine.name}</h2><p>{engine.variant} · {engine.license}</p></div><span className="pill">{engine.build}</span></section>
           </div>
-          {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => { setModelId(projectModels[0].id); go('library') }}>Open voice <ArrowRight size={16} /></button></section>}
+          {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
         </>}
         {page === 'record' && project && <RecordingSession key={project.id} project={project} onDone={() => go('overview')} />}
         {page === 'train' && project && engine && <>
@@ -375,12 +385,14 @@ export default function App() {
           <section className="card train-card">
             <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{count} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
             <p className="muted">The first run prepares the model and its dependencies. Your recordings and the resulting checkpoint stay on this device.</p>
-            {count === 0 ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> Record training clips</button> :
+            {count < minimumClips ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {minimumClips > 1 ? 'Record at least two training clips' : 'Record training clips'}</button> :
               <div className="train-actions"><label>Epochs <input className="field epochs" type="number" min={1} max={100} step={1} value={epochs ?? engine.epochs} onChange={event => setEpochs(Number(event.target.value))} /></label>
                 <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button></div>}
           </section>
           <section className="job-list" aria-label="Training runs">
-            {jobs.map(job => <JobCard key={job.id} job={job} label={`Training · ${dateLabel(job.createdAt)}`} cancel={() => void run(() => window.maestro.cancelJob({ jobId: job.id }))} />)}
+            {jobs.map(job => <JobCard key={job.id} job={job} label={`Training · ${dateLabel(job.createdAt)}`}
+              cancel={() => void run(() => window.maestro.cancelJob({ jobId: job.id }))}
+              openVoice={job.modelId ? () => openVoice(job.modelId!) : undefined} />)}
           </section>
         </>}
         {page === 'library' && <>

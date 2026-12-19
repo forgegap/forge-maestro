@@ -22,7 +22,7 @@ export type Job = {
   createdAt: string
   finishedAt?: string
 }
-export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string }
+export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string; styles: string[] }
 export type Studio = {
   projects: Project[]
   jobs: Job[]

@@ -230,7 +230,10 @@ class Studio extends EventEmitter {
       clips: clips.map(({ ...clip }) => clip),
     }))
     const jobs = this.#state.jobs.map(({ audioPath, logs, ...job }) => ({ ...job, logs: logs.slice() }))
-    const models = this.#state.models.map(({ descriptor, jobId, ...model }) => model)
+    const models = this.#state.models.map(({ descriptor, jobId, ...model }) => ({
+      ...model,
+      styles: Object.keys(descriptor.references ?? {}),
+    }))
     return { projects, jobs, models, runtime: { ...this.runtime } }
   }
 

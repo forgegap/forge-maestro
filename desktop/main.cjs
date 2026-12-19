@@ -97,7 +97,7 @@ async function createWindow(renderer) {
     minWidth: 780,
     minHeight: 600,
     show: !smoke,
-    backgroundColor: '#171805',
+    backgroundColor: '#f2f2f5',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
