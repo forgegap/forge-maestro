@@ -131,6 +131,17 @@
   letter-spacing: -.035em;
 }
 .rec-prompt > p, .rec-monitor > p { margin: 0; font-size: 13px; color: var(--muted); }
+.rec-prompt > .rec-passage-text {
+  margin: 16px 0 12px;
+  color: var(--ink);
+  font-size: clamp(19px, 2.5vw, 27px);
+  font-weight: 550;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.rec-passage-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; }
+.rec-manual-label { color: var(--muted); font-size: 13px; font-weight: 650; }
+.rec-monitor > .rec-passage-pace { margin-top: 6px; }
 .rec-custom { display: grid; gap: 12px; margin: 15px 0 9px; }
 .rec-custom label { color: var(--ink); font-size: 15px; font-weight: 650; }
 .rec-custom textarea {
@@ -206,7 +217,7 @@
   gap: 3px;
   padding: 3px;
   margin: 15px 5px 11px;
-  border-radius: 999px;
+  border-radius: 15px;
   background: var(--surface-sunken);
 }
 .rec-sections button {

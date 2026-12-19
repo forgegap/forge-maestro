@@ -475,7 +475,7 @@ function SpeechResult({ job: last, run, report, label }: {
 export default function App() {
   const [state, setState] = useState<Studio>()
   const [page, setPage] = useState<Page>('overview')
-  const [recordingEntry, setRecordingEntry] = useState<'training' | 'expression'>('training')
+  const [recordingEntry, setRecordingEntry] = useState<'training' | 'long' | 'expression' | 'evaluation'>('training')
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem('maestro-project') ?? '')
   const [modelId, setModelId] = useState(() => localStorage.getItem('maestro-selected-voice') ?? '')
   const [noteJobId, setNoteJobId] = useState(() => localStorage.getItem('maestro-last-voice-note') ?? '')
@@ -518,7 +518,7 @@ export default function App() {
     try { await action(); await refresh() } catch (error) { onError(error) }
   }
 
-  function go(next: Page, entry: 'training' | 'expression' = 'training') {
+  function go(next: Page, entry: typeof recordingEntry = 'training') {
     setError('')
     setRecordingEntry(entry)
     setPage(next)
@@ -622,7 +622,10 @@ export default function App() {
               <h1>{project.name}</h1>
               <p>Record your voice, train a checkpoint and hear it read your own text.</p>
               <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {samples.length ? 'Continue recording' : 'Start recording'}</button>
-                <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button></div>
+                <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button>
+                {project.recordingLevel === 'quality' && <button className="button button-ghost" onClick={() => go('record', 'long')}>Continue long reads <ArrowRight size={16} /></button>}
+                {projectModels.length > 0 && <button className="button button-ghost" onClick={() => go('record', 'evaluation')}>Record a listening test</button>}
+              </div>
             </div>
             <Waveform className="hero-wave" />
           </section>

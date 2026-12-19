@@ -10,10 +10,23 @@ import { FinishSession, type ReviewClip } from "./FinishSession";
 import { useTakeReview } from "./take-review";
 import { RecordingProgress } from "./RecordingProgress";
 import { AUDIO_FILE_ACCEPT, importAudio, openMicrophone, SpeechCapture, type Take } from "./capture";
-import { expressionPrompts, promptsForLevel, recordingPrompts, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
+import { expressionPrompts, longFormEvaluationPrompts, longFormPrompts, promptsForLevel,
+  recordingPrompts, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
 import "./recording.css";
 
-type Section = "training" | "reference" | "expression";
+const scriptSections = [
+  { id: "training", label: "Training" },
+  { id: "long", label: "Long reads" },
+  { id: "reference", label: "References" },
+  { id: "expression", label: "Expressions" },
+  { id: "evaluation", label: "Listening test" },
+] as const;
+type Section = (typeof scriptSections)[number]["id"];
+type RecordingEntry = "training" | "long" | "expression" | "evaluation";
+
+function isPassage(section: Section) {
+  return section === "long" || section === "evaluation";
+}
 type Source = "record" | "import";
 type View = "capture" | "finish" | "review";
 type Phase = "idle" | "connecting" | "listening" | "saving";
@@ -25,7 +38,7 @@ type Clip = Project["clips"][number];
 const plans = [
   { id: "quick", name: "Quick clone", detail: "A short script for a first listen." },
   { id: "balanced", name: "Balanced", detail: "More sounds and ways of speaking." },
-  { id: "quality", name: "Best quality", detail: "The full script, with names of your own." },
+  { id: "quality", name: "Best quality", detail: "Full script, with names of your own and longer reads." },
 ] as const;
 
 const deliveryNotes: Record<string, string> = {
@@ -59,7 +72,7 @@ function formatDuration(milliseconds: number) {
 export default function RecordingSession({ project, onDone, initialSection = "training" }: {
   project: Project;
   onDone: () => void;
-  initialSection?: "training" | "expression";
+  initialSection?: RecordingEntry;
 }) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
@@ -74,7 +87,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const [settingLevel, setSettingLevel] = useState(false);
   const plannedLines = promptsForLevel(level);
   const trainingQueue = extraLine && !plannedLines.some(line => line.id === extraLine.id) ? [...plannedLines, extraLine] : plannedLines;
-  const queues = { training: trainingQueue, reference: referencePrompts, expression: expressionPrompts };
+  const queues = { training: trainingQueue, reference: referencePrompts, expression: expressionPrompts,
+    long: longFormPrompts, evaluation: longFormEvaluationPrompts };
   const queuesRef = useRef(queues);
   const [section, setSection] = useState<Section>(initialSection);
   const [index, setIndex] = useState(() => Math.max(0, queues[initialSection].findIndex(prompt => !clips[prompt.id])));
@@ -117,7 +131,16 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const plannedCount = plannedLines.filter(line => clips[line.id]).length;
   const takeReview = useTakeReview(project.id, samples);
   const captureActive = phase === "listening" && recorded.hasSpeech;
-  const liveMs = Math.max(0, recorded.seconds * 1000 - (current?.durationMs ?? 0));
+  const passage = isPassage(section);
+  const unit = passage ? "passage" : "line";
+  const liveMs = section === "evaluation" ? 0 : Math.max(0, recorded.seconds * 1000 - (current?.durationMs ?? 0));
+  const longReadsSaved = longFormPrompts.filter(line => clips[line.id]).length;
+  const passageSamples = passage ? script.flatMap(line => clips[line.id] ? [clips[line.id]] : []) : [];
+  const passageMs = passageSamples.reduce((total, clip) => total + clip.durationMs, 0);
+  const passageStyles = new Set(passageSamples.map(clip => clip.style)).size;
+  const currentPace = passage && current?.durationMs > 0
+    ? Math.round(current.text.trim().split(/\s+/u).length * 60_000 / current.durationMs)
+    : null;
 
   useEffect(() => {
     mounted.current = true;
@@ -247,6 +270,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
   async function chooseSource(next: Source) {
     if (source === next || disabled) return;
+    if (phase === "listening" && isPassage(position.current.section)) {
+      setError("Save the finished passage or discard the current take before switching sources.");
+      return;
+    }
     if (phase === "listening" && !await pause()) return;
     stopPlayback();
     setNotice("");
@@ -277,7 +304,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       const nextPrompt = queuesRef.current[active.section].findIndex((item, i) => i > active.index && !clipsRef.current[item.id]);
       if (next === "advance" && nextPrompt >= 0) {
         selectPrompt(active.section, nextPrompt);
-        if (!arm(currentPrompt())) stopCapture();
+        if (isPassage(active.section) || !arm(currentPrompt())) stopCapture();
         setNotice("Take saved.");
       } else {
         stopCapture();
@@ -305,7 +332,13 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       if (meter.current) meter.current.style.setProperty("--level", activity.level.toFixed(3));
       setRecorded({ hasSpeech: activity.hasSpeech, seconds: activity.seconds });
     }
-    if (activity.atLimit || (autoRef.current && activity.shouldAdvance)) {
+    const manual = isPassage(target.current.section);
+    if (manual && activity.atLimit) {
+      stopCapture();
+      setError(`This take reached the ${guide.maxClipSeconds}-second limit. Try the passage again or choose a shorter one. Any previous take is still saved.`);
+      return;
+    }
+    if (activity.atLimit || (!manual && autoRef.current && activity.shouldAdvance)) {
       const take = buffer.current.take();
       if (take) void save(take, target.current, activity.atLimit ? "pause" : "advance");
     }
@@ -353,7 +386,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     } else if (current) {
       move(1);
     } else if (phase === "listening") {
-      setError("Read the line first, or choose Skip line to move on.");
+      setError(`Read the ${unit} first, or skip it and come back later.`);
     } else {
       move(1);
     }
@@ -419,6 +452,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       if (failed && !await save(failed.take, failed.active, "pause")) return;
       const active = target.current;
       const take = buffer.current?.take();
+      if (active && isPassage(active.section)) {
+        setError("Save the passage when you finish reading, or discard the current take.");
+        return;
+      }
       if (take && active && !await save(take, active, "pause")) return;
       stopCapture();
       stopPlayback();
@@ -444,19 +481,25 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     const ref = referencePrompts.findIndex(line => line.id === id);
     const expression = expressionPrompts.findIndex(line => line.id === id);
     const line = trainingPrompts.find(prompt => prompt.id === id);
+    const long = longFormPrompts.findIndex(prompt => prompt.id === id);
+    const evaluation = longFormEvaluationPrompts.findIndex(prompt => prompt.id === id);
     if (id.startsWith("I-") && clipsRef.current[id]) {
       returnToCapture();
       setSource("import");
       setView("capture");
       return;
     }
-    if (ref < 0 && expression < 0 && !line) return;
+    if (ref < 0 && expression < 0 && long < 0 && evaluation < 0 && !line) return;
     returnToCapture();
     setSource("record");
     if (ref >= 0) {
       jump("reference", ref);
     } else if (expression >= 0) {
       jump("expression", expression);
+    } else if (long >= 0) {
+      jump("long", long);
+    } else if (evaluation >= 0) {
+      jump("evaluation", evaluation);
     } else if (line) {
       const plannedAt = plannedLines.findIndex(prompt => prompt.id === id);
       const extra = plannedAt >= 0 ? null : line;
@@ -481,8 +524,18 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     }));
     const imports = samples.filter(clip => clip.id.startsWith("I-"))
       .map(clip => ({ ...clip, section: "import" as const, ...takeReview.get(clip.id) }));
-    return [...training, ...references, ...expressions, ...imports];
+    const long = longFormPrompts.map(line => ({ ...line, section: "long" as const,
+      durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+    const evaluation = longFormEvaluationPrompts.map(line => ({ ...line, section: "evaluation" as const,
+      durationMs: clips[line.id]?.durationMs }));
+    return [...training, ...long, ...references, ...expressions, ...evaluation, ...imports];
   }
+
+  const startButton = <button type="button" className="button button-primary" onClick={() => void start()}
+    disabled={disabled || !text.trim() || !!failedTake.current}>
+    {current ? <RotateCcw size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+    {current ? "Record again" : "Start recording"}
+  </button>;
 
   const phaseText =
     phase === "connecting" ? "Allow microphone access" :
@@ -496,7 +549,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
         <FinishSession mode={view} clips={reviewClips()} totalLines={plannedLines.length} recordedLines={plannedCount}
           savedMs={savedMs} scan={takeReview.scan} soundScan={takeReview.soundScan} playingClip={playingClip}
           onFinish={() => { stopPlayback(); onDone(); }} onReview={() => setView("review")}
-          onBack={showCapture} onCheck={() => void takeReview.check()} onCheckSounds={() => void takeReview.checkSounds()}
+          onBack={showCapture} onLongReads={level === "quality" && longReadsSaved < longFormPrompts.length
+            ? () => { returnToCapture(); setSource("record"); jump("long"); setView("capture"); }
+            : undefined}
+          onCheck={() => void takeReview.check()} onCheckSounds={() => void takeReview.checkSounds()}
           onPlay={(id, atMs) => void play(id, atMs)} onOpenLine={openReviewLine} />
         {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
       </>}
@@ -545,7 +601,14 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
           <div className="rec-mode rec-record-mode" hidden={source !== "record"}>
           <div className="rec-stage-top">
             <div className="rec-mark"><Mic size={22} aria-hidden="true" /></div>
-            <label className="rec-switch">
+            {passage ? <div className="rec-passage-actions">
+              <span className="rec-manual-label">Manual advance</span>
+              {phase === "listening"
+                ? <button type="button" className="button button-primary" onClick={nextLine}>
+                    <Check size={17} aria-hidden="true" /> Save passage
+                  </button>
+                : startButton}
+            </div> : <label className="rec-switch">
               <input
                 type="checkbox"
                 checked={auto}
@@ -553,13 +616,14 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
               />
               <span className="rec-switch-track" aria-hidden="true" />
               Hands-free
-            </label>
+            </label>}
           </div>
 
           <div className="rec-prompt" key={prompt.id}>
             <div className="rec-prompt-meta">
               <span className="rec-delivery">{prompt.style}</span>
-              <span>{section === "training" && index >= script.length ? "From another plan" : `Line ${index + 1} of ${script.length}`}</span>
+              <span>{section === "training" && index >= script.length ? "From another plan"
+                : `${passage ? "Passage" : "Line"} ${index + 1} of ${script.length}`}</span>
             </div>
             {prompt.cue ? (
               <div className="rec-custom">
@@ -578,7 +642,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                   }}
                 />
               </div>
-            ) : <h2>{text}</h2>}
+            ) : passage ? <p className="rec-passage-text">{text}</p> : <h2>{text}</h2>}
             <p>{prompt.direction ?? deliveryNotes[prompt.style] ?? "Speak naturally and leave a short pause at the end."}</p>
           </div>
 
@@ -590,20 +654,20 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
               <span className="rec-time">{formatDuration(phase === "listening" ? recorded.seconds * 1000 : current?.durationMs ?? 0)}</span>
             </div>
             <div className="rec-meter" aria-hidden="true" ref={meter}><div /></div>
-            <p>{auto ? "After you read, a short pause saves your take and advances." : "Read the line, then choose Save and next."}</p>
+            <p>{passage ? `Pause naturally as you read. Choose Save passage when you’re done. Max ${guide.maxClipSeconds} seconds.`
+              : auto ? "After you read, a short pause saves your take and advances." : "Read the line, then choose Save and next."}</p>
+            {currentPace !== null && phase !== "listening" && <p className="rec-passage-pace">Saved pace: about {currentPace} words per minute, including pauses.</p>}
           </div>
 
           <div className="rec-actions">
             {phase === "listening" ? (
-              <button type="button" className="button button-secondary" onClick={() => void pause()}>
-                <Pause size={17} aria-hidden="true" /> Pause
+              <button type="button" className="button button-secondary" onClick={() => {
+                if (passage) { stopCapture(); setError(""); setNotice("Current recording discarded."); }
+                else void pause();
+              }}>
+                {passage ? <><Square size={17} aria-hidden="true" /> Discard take</> : <><Pause size={17} aria-hidden="true" /> Pause</>}
               </button>
-            ) : (
-              <button type="button" className="button button-primary" onClick={() => void start()} disabled={disabled || !text.trim() || !!failedTake.current}>
-                {current ? <RotateCcw size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
-                {current ? "Record again" : "Start recording"}
-              </button>
-            )}
+            ) : !passage && startButton}
             {current && (
               <button type="button" className="button button-secondary" onClick={() => void play(current.id)} disabled={disabled || phase === "listening"}>
                 {playingClip === current.id ? <Square size={15} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
@@ -613,7 +677,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
             <button type="button" className="button button-ghost" onClick={() => importInput.current?.click()} disabled={disabled || phase === "listening" || !text.trim()}>
               <FileUp size={16} aria-hidden="true" /> Import take
             </button>
-            <input type="file" accept={AUDIO_FILE_ACCEPT} aria-label="Import a take for this line" hidden ref={importInput} onChange={(event) => void importRecording(event)} />
+            <input type="file" accept={AUDIO_FILE_ACCEPT} aria-label={`Import a take for this ${unit}`} hidden ref={importInput} onChange={(event) => void importRecording(event)} />
           </div>
 
           {error ? (
@@ -630,18 +694,19 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
           <footer className="rec-controls">
             <button type="button" className="button button-ghost" onClick={() => move(-1)} disabled={disabled || index === 0}>
-              <ChevronLeft size={17} aria-hidden="true" /> Previous line
+              <ChevronLeft size={17} aria-hidden="true" /> Previous {unit}
             </button>
             <div>
               {phase === "listening" && canAdvance && (
                 <button type="button" className="button button-ghost" onClick={() => move(1)}>
-                  <SkipForward size={15} aria-hidden="true" /> Skip line
+                  <SkipForward size={15} aria-hidden="true" /> Skip {unit}
                 </button>
               )}
-              <button type="button" className="button button-secondary" onClick={nextLine} disabled={disabled || (!canAdvance && phase !== "listening")}>
-                {phase === "listening" ? (canAdvance ? "Save and next" : "Save take") : "Next line"}
+              {(!passage || phase !== "listening") && <button type="button" className="button button-secondary"
+                onClick={nextLine} disabled={disabled || (!canAdvance && phase !== "listening")}>
+                {phase === "listening" ? (canAdvance ? "Save and next" : "Save take") : `Next ${unit}`}
                 <ChevronRight size={17} aria-hidden="true" />
-              </button>
+              </button>}
             </div>
           </footer>
           </div>
@@ -649,21 +714,25 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
         <aside className="rec-sidebar" aria-label="Recording progress and script">
           <RecordingProgress savedMs={savedMs} liveMs={liveMs} targetMs={guide.targetMs[level]}
-            clipCount={samples.length} minimumClips={guide.minimumClips} recording={captureActive} />
+            clipCount={samples.length} minimumClips={guide.minimumClips} recording={captureActive && section !== "evaluation"} />
           <div className="rec-quiet-tip rec-model-tip"><Headphones size={17} aria-hidden="true" /><p>{guide.tip}</p></div>
         <section className="rec-queue" hidden={source !== "record"} aria-label="Recording script">
           <header className="rec-queue-header">
             <div><AudioLines size={19} aria-hidden="true" /><h2>Recording script</h2></div>
           </header>
           <div className="rec-sections" role="group" aria-label="Script sections">
-            <button type="button" aria-pressed={section === "training"} onClick={() => jump("training")} disabled={disabled}>Training</button>
-            <button type="button" aria-pressed={section === "reference"} onClick={() => jump("reference")} disabled={disabled}>References</button>
-            <button type="button" aria-pressed={section === "expression"} onClick={() => jump("expression")} disabled={disabled}>Expressions</button>
+            {scriptSections.map(item => (
+              <button key={item.id} type="button" aria-pressed={section === item.id}
+                onClick={() => jump(item.id)} disabled={disabled}>{item.label}</button>
+            ))}
           </div>
           {section === "expression" && <p className="rec-expression-note">Optional takes for exclamations and expressive delivery. Saved takes count as training audio.</p>}
+          {section === "long" && <p className="rec-expression-note">Build a baseline for sustained pacing, breaths and emphasis across connected thoughts.</p>}
+          {section === "evaluation" && <p className="rec-expression-note">Record your natural read. Then generate the same passage in Voice Library and compare. These recordings are kept out of training.</p>}
           <div className="rec-progress">
-            <progress value={recordedCount} max={script.length} aria-label="Recorded lines" />
-            <span>{recordedCount} of {script.length} lines saved</span>
+            <progress value={recordedCount} max={script.length} aria-label={`Recorded ${unit}s`} />
+            <span>{recordedCount} of {script.length} {unit}s saved{passageMs > 0
+              ? ` · ${formatDuration(passageMs)} recorded · ${passageStyles} ${passageStyles === 1 ? "delivery" : "deliveries"}` : ""}</span>
           </div>
           <ol className="rec-prompt-list">
             {queue.map((item, i) => (
@@ -679,7 +748,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                   <span className="rec-row-check">
                     {clips[item.id] ? <Check size={15} aria-label="Saved" /> : <Circle size={13} aria-hidden="true" />}
                   </span>
-                  <span><strong>{item.id}</strong><span>{clips[item.id]?.text ?? (item.text || (section === "expression" ? "Your own expression" : "Your own sentence"))}</span></span>
+                  <span><strong>{item.id}{item.coverage ? ` · ${item.coverage}` : ""}</strong><span>{clips[item.id]?.text
+                    ?? (item.text || (section === "expression" ? "Your own expression" : "Your own sentence"))}</span></span>
                 </button>
               </li>
             ))}
