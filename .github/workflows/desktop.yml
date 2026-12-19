@@ -72,6 +72,10 @@ jobs:
           "$resources/bin/uv" --version
           MAESTRO_SMOKE=1 "$executable"
           node scripts/smoke-mcp.mjs "$executable" "$resources"
+      - name: Train a sample voice on Intel macOS
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS' && runner.arch == 'X64'
+        timeout-minutes: 35
+        run: node scripts/smoke-intel-voice.mjs
       - name: Smoke test packaged ForgeMaestro on Windows
         if: runner.os == 'Windows'
         shell: pwsh
