@@ -48,6 +48,7 @@ function registerIpc(renderer) {
   const commands = {
     getState: () => studio.getState(),
     createProject: (args) => studio.createProject(args),
+    setRecordingLevel: (args) => studio.setRecordingLevel(args),
     saveClip: (args) => studio.saveClip(args),
     getClip: (args) => studio.getClip(args),
     getDeviceReadiness: ({ engine }) => deviceReadiness(engine),

@@ -12,6 +12,7 @@ const sendBytes = (command) => async (args) => {
 contextBridge.exposeInMainWorld('maestro', {
   getState: send('getState'),
   createProject: send('createProject'),
+  setRecordingLevel: send('setRecordingLevel'),
   saveClip: send('saveClip'),
   getClip: sendBytes('getClip'),
   getDeviceReadiness: send('getDeviceReadiness'),

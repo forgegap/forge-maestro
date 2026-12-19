@@ -353,6 +353,16 @@ class Studio extends EventEmitter {
     return this.getState().projects[0]
   }
 
+  setRecordingLevel({ projectId, level }) {
+    if (!['quick', 'balanced', 'quality'].includes(level)) {
+      throw new Error('Choose a valid recording level.')
+    }
+    const project = this.#project(projectId)
+    project.recordingLevel = level
+    this.#persist()
+    return this.getState().projects.find(({ id }) => id === project.id)
+  }
+
   saveClip({ projectId, promptId, text, style, wav }) {
     const project = this.#project(projectId)
     const id = identifier(promptId)

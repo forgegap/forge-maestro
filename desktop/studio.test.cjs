@@ -82,6 +82,24 @@ test('validates catalog purpose and saves a PCM take with measured duration', (t
   assert.deepEqual(Buffer.from(studio.getClip({ projectId: project.id, promptId: 'N001' })), wav(2))
 })
 
+test('changes a project recording level without replacing its saved takes', (t) => {
+  const { studio, options } = fixture(t, () => '')
+  const project = studio.createProject({ name: 'Test voice', use: 'personal', engine: 'qwen' })
+  const clip = save(studio, project, 'N001')
+
+  assert.equal(project.recordingLevel, undefined)
+  for (const level of ['quick', 'quality', 'balanced']) {
+    const updated = studio.setRecordingLevel({ projectId: project.id, level })
+    assert.equal(updated.recordingLevel, level)
+    assert.deepEqual(updated.clips, [clip])
+  }
+  assert.throws(() => studio.setRecordingLevel({ projectId: project.id, level: 'maximum' }), /valid recording level/)
+  assert.throws(() => studio.setRecordingLevel({ projectId: 'missing-project', level: 'quick' }), /could not be found/)
+  const reopened = new Studio(options)
+  assert.deepEqual(reopened.getState().projects[0], { ...project, clips: [clip], recordingLevel: 'balanced' })
+  assert.deepEqual(Buffer.from(reopened.getClip({ projectId: project.id, promptId: clip.id })), wav())
+})
+
 test('snapshots training takes and exposes a trained model and its playable preview', async (t) => {
   const { studio, requests, options } = fixture(t, (command, request) => {
     const send = (value) => `console.log(${JSON.stringify(JSON.stringify(value))})`
