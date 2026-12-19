@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { chmod, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
@@ -20,16 +20,20 @@ const releases = {
 const target = releases[process.argv[2]]
 if (!target) throw new Error('Choose darwin-arm64 or win32-x64.')
 
+function download(url, output, seconds) {
+  execFileSync(process.platform === 'win32' ? 'curl.exe' : 'curl', [
+    '--fail', '--silent', '--show-error', '--location', '--retry', '2',
+    '--max-time', String(seconds), '--output', output, url,
+  ], { stdio: 'inherit' })
+}
+
 const output = resolve('build/runtime')
 const scratch = await mkdtemp(join(tmpdir(), 'maestro-uv-'))
 try {
-  const response = await fetch(`https://github.com/astral-sh/uv/releases/download/${version}/${target.archive}`, { signal: AbortSignal.timeout(120_000) })
-  if (!response.ok) throw new Error(`Could not download uv: HTTP ${response.status}.`)
-  const bytes = Buffer.from(await response.arrayBuffer())
-  const digest = createHash('sha256').update(bytes).digest('hex')
-  if (digest !== target.sha256) throw new Error('The bundled uv checksum did not match.')
   const archive = join(scratch, target.archive)
-  await writeFile(archive, bytes)
+  download(`https://github.com/astral-sh/uv/releases/download/${version}/${target.archive}`, archive, 120)
+  const digest = createHash('sha256').update(await readFile(archive)).digest('hex')
+  if (digest !== target.sha256) throw new Error('The bundled uv checksum did not match.')
   execFileSync('tar', ['-xf', archive, '-C', scratch])
   const files = await readdir(scratch, { recursive: true, encoding: 'utf8' })
   const executable = files.find(path => basename(path) === target.executable)
@@ -40,9 +44,7 @@ try {
   await copyFile(join(scratch, executable), staged)
   if (process.platform !== 'win32') await chmod(staged, 0o755)
   for (const license of ['LICENSE-APACHE', 'LICENSE-MIT']) {
-    const response = await fetch(`https://raw.githubusercontent.com/astral-sh/uv/${version}/${license}`, { signal: AbortSignal.timeout(30_000) })
-    if (!response.ok) throw new Error(`Could not download uv license: HTTP ${response.status}.`)
-    await writeFile(join(output, `uv-${license}.txt`), await response.text())
+    download(`https://raw.githubusercontent.com/astral-sh/uv/${version}/${license}`, join(output, `uv-${license}.txt`), 30)
   }
   console.log(`Staged uv ${version} for ${process.argv[2]}`)
 } finally {

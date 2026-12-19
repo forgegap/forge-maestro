@@ -13,6 +13,7 @@ permissions:
 jobs:
   desktop:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-15
@@ -28,7 +29,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -39,6 +40,15 @@ jobs:
       - run: pnpm build
       - run: pnpm smoke
       - run: pnpm ${{ matrix.package }}
+      - name: Smoke test packaged MaestroAI on macOS
+        if: runner.os == 'macOS'
+        run: MAESTRO_SMOKE=1 release/mac-arm64/MaestroAI.app/Contents/MacOS/MaestroAI
+      - name: Smoke test packaged MaestroAI on Windows
+        if: runner.os == 'Windows'
+        run: |
+          $env:MAESTRO_SMOKE = '1'
+          $app = Start-Process -FilePath 'release/win-unpacked/MaestroAI.exe' -PassThru -Wait
+          if ($app.ExitCode -ne 0) { exit $app.ExitCode }
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact }}

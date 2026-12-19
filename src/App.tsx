@@ -195,7 +195,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   const busy = state.jobs.some(isActive)
   const parent = state.projects.find(project => project.id === selected.projectId)
   const styles = Array.from(new Set(parent?.clips.filter(clip => clip.id.startsWith('R')).map(clip => clip.style) ?? []))
-  const allowsStyle = selected.engine === 'gpt-sovits' || selected.engine === 'f5'
+  const allowsStyle = selected.engine === 'gpt-sovits' || selected.engine === 'f5' || selected.engine === 'csm'
 
   useEffect(() => {
     if (!last || last.state !== 'succeeded') return
