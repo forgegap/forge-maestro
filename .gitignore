@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+build/runtime/
+.venv/
+.env*
+*.wav
+*.flac
+*.mp3
+*.ckpt
+*.safetensors
+*.pth
+__pycache__/
+.DS_Store

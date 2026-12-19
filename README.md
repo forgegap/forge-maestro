@@ -1,2 +1,45 @@
 # MaestroAI
-Local voice recording, training and playback for macOS and Windows
+
+MaestroAI records, trains and plays back your own voice from a local desktop studio. It uses Mustro’s Glow design system and stores recordings, jobs and checkpoints on your computer.
+
+## Install or build
+
+Download a Mac Apple Silicon or Windows x64 package from the [private releases page](https://github.com/tobidae/MaestroAI/releases), or clone and build with Node.js 22 and pnpm 10.
+
+```bash
+git clone https://github.com/tobidae/MaestroAI.git
+cd MaestroAI
+pnpm install --frozen-lockfile
+pnpm package:mac
+```
+
+Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a verified uv executable, which provisions Python and model dependencies on the first training run. Internet access is required for the initial runtime and model downloads. Packages built by this repository are unsigned. On Windows, extract the ZIP and launch `MaestroAI.exe`. For source development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run `pnpm dev`. For an installed-app startup check from source, run `pnpm build` and `pnpm smoke`.
+
+## Record and train
+
+1. Choose personal or commercial use, select a base model and name the voice project.
+2. In Record, choose a prompt and allow microphone access. Hands-free mode waits for speech followed by silence, saves the take and advances. You can advance manually, pause, return to a previous take, play it back or replace it. The recording corpus includes delivery cues and a separate held-out playback set.
+3. Open Training and start a run. The app downloads the pinned releases, prepares recordings and displays progress from the actual process. A failed or interrupted run retains its log and your original takes.
+4. Open Voice library, select a checkpoint, enter text and generate a WAV. GPT-SoVITS and F5 use a matching recorded delivery when available. Qwen and Sesame use the voice’s learned delivery.
+
+| Model | License | Training route |
+| --- | --- | --- |
+| Qwen3-TTS 0.6B Base | Apache 2.0 | Apple Silicon MPS, NVIDIA CUDA or CPU fallback |
+| GPT-SoVITS v2Pro | MIT-tagged weights | CPU on Mac, NVIDIA CUDA or CPU on Windows |
+| F5-TTS v1 Base | CC BY-NC 4.0 base weights | Personal projects only. CPU or NVIDIA CUDA |
+| Sesame CSM-1B | Apache 2.0 base | Apple Silicon only. The tokenizer may require Hugging Face authorization |
+
+Start with Qwen on Apple Silicon. Record clean speech and compare the same held-out lines across candidate checkpoints before committing to one. See [runner notes](runners/README.md) for the pinned sources, device choices and verification status.
+
+## Storage and checks
+
+Recordings and outputs are stored under the Electron app data directory, in `studio`. On macOS this is under `~/Library/Application Support/MaestroAI` or the matching development app directory. On Windows it is under `%APPDATA%\MaestroAI` or the matching development app directory. Open **Model files** in the library to locate a checkpoint. Back up its complete folder and retain the model’s license.
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm smoke
+```
+
+This repository tracks the build in [MaestroAI on Linear](https://linear.app/tobiak/project/maestroai-51bc915199cb). The packaged workflow and model licenses have separate checks because a successful app launch does not verify training on every operating system.

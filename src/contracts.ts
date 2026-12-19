@@ -1,0 +1,47 @@
+export type Use = 'personal' | 'commercial'
+export type Engine = 'qwen' | 'gpt-sovits' | 'f5' | 'csm'
+export type Clip = { id: string; text: string; style: string; durationMs: number }
+export type Project = {
+  id: string
+  name: string
+  use: Use
+  engine: Engine
+  createdAt: string
+  clips: Clip[]
+}
+export type Job = {
+  id: string
+  projectId: string
+  modelId?: string
+  kind: 'training' | 'synthesis'
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+  stage: string
+  progress: number | null
+  logs: string[]
+  error?: string
+  createdAt: string
+  finishedAt?: string
+}
+export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string }
+export type Studio = {
+  projects: Project[]
+  jobs: Job[]
+  models: Model[]
+  runtime: { platform: string; arch: string }
+}
+export interface Maestro {
+  getState(): Promise<Studio>
+  createProject(input: { name: string; use: Use; engine: Engine }): Promise<Project>
+  saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<unknown>
+  getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
+  startTraining(input: { projectId: string; epochs: number }): Promise<Job>
+  cancelJob(input: { jobId: string }): Promise<unknown>
+  startSynthesis(input: { modelId: string; text: string; style?: string }): Promise<Job>
+  getAudio(input: { jobId: string }): Promise<ArrayBuffer | Uint8Array>
+  revealModel(input: { modelId: string }): Promise<unknown>
+  onChange(callback: () => void): () => void
+}
+
+declare global {
+  interface Window { maestro: Maestro }
+}
