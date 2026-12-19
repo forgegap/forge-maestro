@@ -9,8 +9,8 @@ The runner writes JSON Lines progress and terminal results to standard output al
 | Qwen3-TTS 0.6B | Apache-2.0 | The SFT trainer selects the available Torch device. MaestroAI loads the exported speaker checkpoint on CPU for preview. An M5 Max smoke test completed a training step and played a WAV from the resulting checkpoint. |
 | GPT-SoVITS v2Pro | MIT | The worker prepares audio features and English phonemes, then trains and exports the acoustic and speech token checkpoints. CPU preview selects a recording matching the requested delivery when one is available. |
 | F5-TTS v1 Base | CC BY-NC 4.0 | The worker prepares the recorded English dataset and fine-tunes against a pinned checkpoint. CPU preview uses a recording of the selected delivery when one is available. |
-| Sesame CSM 1B | Apache-2.0 | Apple Silicon only. The worker trains and loads a local MLX adapter. Setup may need Hugging Face access to the upstream Meta Llama 3.2 tokenizer. |
+| Sesame CSM 1B | Apache-2.0 | Apple Silicon only. The worker trains and loads a local MLX adapter. First setup downloads the upstream Llama 3.2 text tokenizer and Mimi audio tokenizer. |
 
-The current Qwen and CSM preview recipes use the trained voice's learned delivery. GPT-SoVITS and F5 use recorded delivery as reference. The workers currently target the English recording script. Providers vary in their handling of uncommon names and homographs. Spell a pronunciation out in preview text when needed.
+Qwen preview uses the trained voice's learned delivery. GPT-SoVITS, F5 and Sesame use recorded delivery as reference. The workers currently target the English recording script. Providers vary in their handling of uncommon names and homographs. Spell a pronunciation out in preview text when needed.
 
 The runtime definitions are in `runtime.py` and the model revisions are in `engines.py`. For development against an existing environment set `MAESTRO_<ENGINE>_PYTHON`, `MAESTRO_<ENGINE>_SOURCE`, or `MAESTRO_<ENGINE>_BASE`. Engine keys are `QWEN`, `GPT_SOVITS`, `F5` and `CSM`.

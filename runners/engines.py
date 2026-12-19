@@ -23,6 +23,7 @@ F5_REV = "84e5a410d9cead4de2f847e7c9369a6440bdfaca"
 VOCOS_REV = "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21"
 CSM_REPO = "senstella/csm-1b-mlx"
 CSM_REV = "10c4a461aea3cc4445f4b12ad24eed4cbc1f1be7"
+TORCH_JOB = Path(__file__).with_name("torch_job.py")
 
 
 def use_cache(request):
@@ -33,8 +34,7 @@ def use_cache(request):
     ):
         os.environ.setdefault(name, str(cache / folder))
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
-    if request["engine"] != "csm":
-        os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
     os.environ.setdefault("WANDB_MODE", "disabled")
     os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
@@ -219,6 +219,7 @@ def gpt_environment(source, weights):
         "PATH": ffmpeg_path(source.parent),
         "is_half": "False",
         "_CUDA_VISIBLE_DEVICES": "0" if torch.cuda.is_available() else "",
+        "CUDA_VISIBLE_DEVICES": "0" if torch.cuda.is_available() else "",
         "hz": "25hz",
         "version": "v2Pro",
     }
@@ -299,7 +300,7 @@ def gpt_train(request):
     s2_config = work / "acoustic.json"
     s2_config.write_text(json.dumps(s2), encoding="utf-8")
     progress("Training acoustic model", 0.34)
-    launch([sys.executable, "GPT_SoVITS/s2_train.py", "--config", s2_config], cwd=source, env=env)
+    launch([sys.executable, TORCH_JOB, "GPT_SoVITS/s2_train.py", "--config", s2_config], cwd=source, env=env)
     s1 = yaml.safe_load((source / "GPT_SoVITS/configs/s1longer-v2.yaml").read_text(encoding="utf-8"))
     s1["train"].update({
         "precision": "32", "batch_size": 1, "epochs": epochs, "save_every_n_epoch": epochs,
@@ -379,6 +380,8 @@ def gpt_synthesize(request):
 
 
 def f5_train(request):
+    import torch
+
     cache, work = roots(request)
     os.environ["PATH"] = ffmpeg_path(cache)
     source = source_for(request)
@@ -401,19 +404,24 @@ def f5_train(request):
         if step:
             progress("Training your F5-TTS voice", min(0.94, 0.2 + 0.74 * int(step[1]) / request["epochs"]))
     launch([
-        sys.executable, "-m", "f5_tts.train.finetune_cli",
+        sys.executable, TORCH_JOB, "-m", "f5_tts.train.finetune_cli",
         "--exp_name", "F5TTS_v1_Base", "--dataset_name", name,
         "--pretrain", base / "model_1250000.safetensors", "--finetune",
         "--epochs", request["epochs"], "--batch_size_type", "sample",
-        "--batch_size_per_gpu", 1, "--num_warmup_updates", 10, "--keep_last_n_checkpoints", 0,
+        "--batch_size_per_gpu", 1, "--num_warmup_updates", min(10, max(0, len(request["clips"]) - 1)),
+        "--keep_last_n_checkpoints", 0,
     ], cwd=source, env={"ACCELERATE_USE_CPU": "true", "TOKENIZERS_PARALLELISM": "false"}, log_progress=report)
     produced = source / "ckpts" / name / "model_last.pt"
     if not produced.is_file():
         raise RuntimeError("F5-TTS did not export model_last.pt.")
-    checkpoint = work / produced.name
-    shutil.move(produced, checkpoint)
+    checkpoint = work / "voice.pt"
+    state = torch.load(produced, map_location="cpu", weights_only=True, mmap=True)
+    torch.save({"model_state_dict": state["model_state_dict"]}, checkpoint)
+    del state
     vocabulary = work / "vocab.txt"
     shutil.copyfile(data / "vocab.txt", vocabulary)
+    shutil.rmtree(produced.parent)
+    shutil.rmtree(data)
     references = retain_references(request["clips"], work)
     progress("Saved your voice", 1.0)
     return {"checkpoint": str(checkpoint), "vocabulary": str(vocabulary), "references": references, "name": request["speakerName"]}
@@ -454,11 +462,15 @@ def csm_train(request):
     if not (directory / "adapters.safetensors").is_file():
         raise RuntimeError("Sesame did not export its speaker adapter.")
     progress("Saved your voice", 1.0)
-    return {"base": str(base / "ckpt.safetensors"), "adapter": str(directory), "name": request["speakerName"]}
+    references = retain_references(request["clips"], work)
+    return {
+        "base": str(base / "ckpt.safetensors"), "adapter": str(directory),
+        "references": references, "name": request["speakerName"],
+    }
 
 
 def csm_synthesize(request):
-    from csm_mlx import CSM, csm_1b, generate, load_adapters
+    from csm_mlx import CSM, Segment, csm_1b, generate, load_adapters
     from mlx_lm.sample_utils import make_sampler
 
     _, work = roots(request)
@@ -467,9 +479,13 @@ def csm_synthesize(request):
     voice = CSM(csm_1b())
     voice.load_weights(model["base"])
     load_adapters(voice, model["adapter"])
+    context = []
+    if model.get("references"):
+        reference = model_reference(model, request)
+        context.append(Segment(speaker=0, text=reference["text"], audio_path=Path(reference["path"])))
     progress("Speaking")
     audio = generate(
-        voice, text=request["text"], speaker=0, context=[], max_audio_length_ms=45_000,
+        voice, text=request["text"], speaker=0, context=context, max_audio_length_ms=45_000,
         sampler=make_sampler(temp=0.8, top_k=50),
     )
     return save_wave(work, audio, 24000)

@@ -29,7 +29,7 @@ PLANS = {
             "ffmpeg-python", "tqdm", "cn2an", "pypinyin", "pyopenjtalk", "g2p_en",
             "sentencepiece", "peft<0.18", "PyYAML", "chardet", "psutil", "jieba_fast", "jieba",
             "split-lang", "fast_langdetect>=0.3.1", "wordsegment", "rotary_embedding_torch",
-            "ToJyutping", "g2pk2", "ko_pron", "opencc-python-reimplemented", "python_mecab_ko",
+            "ToJyutping", "g2pk2", "ko_pron", "opencc-python-reimplemented", "python_mecab_ko; sys_platform != 'win32'",
             "x_transformers", "resampy", "onnxruntime", "soundfile", "matplotlib", "tensorboard",
             "pandas", "gradio<5", "imageio-ffmpeg",
         ],
@@ -41,7 +41,10 @@ PLANS = {
     },
     "csm": {
         "source": ("senstella", "csm-mlx", "4e469001b2f881e588d267e27ad8a5fafd815b67"),
-        "packages": ["mlx==0.25.2", "mlx-lm==0.24.1", "moshi-mlx==0.2.3", "click<8.2"],
+        "packages": [
+            "mlx==0.24.2", "mlx-lm==0.22.3", "moshi-mlx==0.2.6",
+            "transformers==4.49.0", "typer==0.15.4", "click==8.1.8", "soundfile",
+        ],
         "editable": True,
     },
 }
