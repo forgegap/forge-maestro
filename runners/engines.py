@@ -295,9 +295,15 @@ def run_gpt_stages(request, source, weights, env, work):
 
 
 def gpt_train(request):
+    import soundfile
     import yaml
 
     _, work = roots(request)
+    reference_clips = [
+        clip for clip in request["clips"] if 3 <= soundfile.info(clip["path"]).duration <= 10
+    ]
+    if not reference_clips:
+        raise ValueError("Record one clip between 3 and 10 seconds for GPT-SoVITS playback.")
     source = source_for(request)
     weights = gpt_weights(request)
     env = gpt_environment(source, weights)
@@ -348,7 +354,8 @@ def gpt_train(request):
     semantic_files = list(semantic.glob("*.ckpt"))
     if not acoustic_files or not semantic_files:
         raise RuntimeError("GPT-SoVITS finished without exporting both model files.")
-    references = retain_references(request["clips"], work)
+    references = retain_references(reference_clips, work)
+    shutil.rmtree(dataset)
     progress("Saved your voice", 1.0)
     return {
         "acoustic": str(max(acoustic_files, key=lambda path: path.stat().st_mtime)),
@@ -481,20 +488,27 @@ def csm_train(request):
         [{"text": transcript(clip), "audio_path": str(Path(clip["path"]).resolve()), "speaker": 0}]
         for clip in request["clips"]
     ], ensure_ascii=False), encoding="utf-8")
-    directory = work / "adapter"
+    staging = work / "training-adapter"
     progress("Training your Sesame voice", 0.15)
     launch([
         sys.executable, "-c", "from csm_mlx.cli.application import app; app()",
-        "finetune", "lora", "sft", "--data-path", manifest, "--output-dir", directory,
+        "finetune", "lora", "sft", "--data-path", manifest, "--output-dir", staging,
         "--pretrained-path", base / "ckpt.safetensors", "--batch-size", 1, "--epochs", request["epochs"],
+        "--only-save-trainable-params",
     ], log_progress=epoch_reporter(
         "Training your Sesame voice", 0.15, 0.94, request["epochs"],
         r"Epoch (?P<epoch>\d+)/\d+:\s*(?P<percent>\d+)%",
     ))
-    if not (directory / "adapters.safetensors").is_file():
+    files = ["adapters.safetensors", "adapter_config.json"]
+    if not all((staging / name).is_file() for name in files):
         raise RuntimeError("Sesame did not export its speaker adapter.")
-    progress("Saved your voice", 1.0)
+    directory = work / "adapter"
+    directory.mkdir(exist_ok=True)
+    for name in files:
+        shutil.move(staging / name, directory / name)
+    shutil.rmtree(staging)
     references = retain_references(request["clips"], work)
+    progress("Saved your voice", 1.0)
     return {
         "base": str(base / "ckpt.safetensors"), "adapter": str(directory),
         "references": references, "name": request["speakerName"],
