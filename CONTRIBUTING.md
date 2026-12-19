@@ -31,6 +31,6 @@ The smoke test uses an isolated library and checks that the desktop app starts a
 
 ## Report a bug
 
-Open a [bug report](https://github.com/mustro-ai/forge-maestro/issues/new?template=bug_report.yml) with your app version or commit, OS, model, steps and expected result. A short redacted log or synthetic reproduction is enough. Keep voice recordings, generated audio, checkpoints, full job requests and private file paths out of reports and pull requests.
+Open a [bug report](https://github.com/forgegap/forge-maestro/issues/new?template=bug_report.yml) with your app version or commit, OS, model, steps and expected result. A short redacted log or synthetic reproduction is enough. Keep voice recordings, generated audio, checkpoints, full job requests and private file paths out of reports and pull requests.
 
 For vulnerabilities, see [Security](SECURITY.md).

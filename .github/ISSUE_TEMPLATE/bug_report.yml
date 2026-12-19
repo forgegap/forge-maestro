@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         Please use a synthetic example or redact names, paths and scripts. This issue may be public. Leave out recordings, generated audio, checkpoints and credentials.
-        For a security vulnerability, follow [the security reporting guide](https://github.com/mustro-ai/forge-maestro/blob/main/SECURITY.md).
+        For a security vulnerability, follow [the security reporting guide](https://github.com/forgegap/forge-maestro/blob/main/SECURITY.md).
   - type: input
     id: version
     attributes:

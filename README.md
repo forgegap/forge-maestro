@@ -4,8 +4,8 @@ ForgeMaestro is a desktop studio for training and using your own text-to-speech 
 
 ## Install or build
 
-- [Download for Mac (Apple Silicon)](https://github.com/mustro-ai/forge-maestro/releases/latest/download/ForgeMaestro-mac-arm64.dmg). Open the DMG and drag ForgeMaestro to Applications.
-- [Download for Windows (x64)](https://github.com/mustro-ai/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.exe). Run the installer to install ForgeMaestro for your Windows account. For the portable version, download the Windows ZIP from [Releases](https://github.com/mustro-ai/forge-maestro/releases), extract it and open `ForgeMaestro.exe`.
+- [Download for Mac (Apple Silicon)](https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-mac-arm64.dmg). Open the DMG and drag ForgeMaestro to Applications.
+- [Download for Windows (x64)](https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.exe). Run the installer to install ForgeMaestro for your Windows account. For the portable version, download the Windows ZIP from [Releases](https://github.com/forgegap/forge-maestro/releases), extract it and open `ForgeMaestro.exe`.
 
 You can also find the downloads on the [ForgeGap product page](https://forgegap.ai/maestro).
 
@@ -14,7 +14,7 @@ You can also find the downloads on the [ForgeGap product page](https://forgegap.
 Use Node.js 22.12 or newer and pnpm 10. On an Apple Silicon Mac, run:
 
 ```bash
-git clone https://github.com/mustro-ai/forge-maestro.git
+git clone https://github.com/forgegap/forge-maestro.git
 cd forge-maestro
 pnpm install --frozen-lockfile
 pnpm package:mac
