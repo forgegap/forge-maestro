@@ -20,7 +20,7 @@ const topics = {
     icon: AudioLines,
     summary: 'Models differ in how they learn your voice and how you guide its delivery. Qwen3-TTS trains a named voice. GPT-SoVITS and F5-TTS can use a reference take to guide a reading.',
     detailLabel: 'Where you can train',
-    detail: 'Check the hardware listed for each model. Sesame CSM trains through MLX on Apple Silicon. MaestroAI downloads the base model and prepares its runtime on your first training run.',
+    detail: 'Check the hardware listed for each model. Sesame CSM trains through MLX on Apple Silicon. ForgeMaestro downloads the base model and prepares its runtime on your first training run.',
   },
   setup: {
     label: 'voice projects',
@@ -34,7 +34,7 @@ const topics = {
     label: 'training readiness',
     title: 'Getting ready to train',
     icon: CheckCheck,
-    summary: 'MaestroAI checks free space on the drive where it stores your voices, along with your RAM, available accelerator and local training runtime.',
+    summary: 'ForgeMaestro checks free space on the drive where it stores your voices, along with your RAM, available accelerator and local training runtime.',
     detailLabel: 'What the result means',
     detail: 'Storage and memory figures are estimates. Resolve any required items before training. You can still record your voice while those issues are open.',
   },

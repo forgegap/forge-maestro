@@ -35,7 +35,7 @@ const deliveryNotes: Record<string, string> = {
 
 function messageFor(error: unknown) {
   if (error instanceof DOMException && error.name === "NotAllowedError") {
-    return "Microphone access was denied. Allow MaestroAI to use the microphone in your system settings.";
+    return "Microphone access was denied. Allow ForgeMaestro to use the microphone in your system settings.";
   }
   if (error instanceof DOMException && error.name === "NotFoundError") {
     return "No microphone was found. Connect one or import a WAV recording.";

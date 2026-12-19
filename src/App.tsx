@@ -5,9 +5,11 @@ import {
   Monitor, Moon, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
-import { availableEngines, engines, isSupported } from './catalog'
+import { availableEngines, engines } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
-import type { AudioFormat, Engine, Job, Model, Studio, Use, VoiceLabel } from './contracts'
+import type { AudioFormat, DialogueTurn, Engine, Job, Model, Studio, Use, VoiceLabel } from './contracts'
+import { HomeVoiceNote } from './home/HomeVoiceNote'
+import { ModelChoices } from './setup/ModelChoices'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import { MotionStep } from './ui/MotionStep'
@@ -23,7 +25,7 @@ import { evaluationPrompts, recordingPrompts } from './recording/corpus'
 type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue'
 
 const sections = [
-  { id: 'overview', title: 'Overview', icon: House },
+  { id: 'overview', title: 'Home', icon: House },
   { id: 'record', title: 'Record', icon: Mic },
   { id: 'train', title: 'Training', icon: Activity },
   { id: 'library', title: 'Voice library', icon: Library },
@@ -44,7 +46,7 @@ function Waveform({ className = '' }: { className?: string }) {
 }
 
 function Logo() {
-  return <span className="logo"><span className="logo-icon"><AudioLines size={19} strokeWidth={2.5} /></span><strong>MaestroAI</strong></span>
+  return <span className="logo"><span className="logo-icon"><AudioLines size={19} strokeWidth={2.5} /></span><strong>ForgeMaestro</strong></span>
 }
 
 function duration(ms: number) {
@@ -74,7 +76,7 @@ function Empty({ icon, title, description, action }: { icon: ReactNode; title: s
   </div>
 }
 
-function useReadiness(engine: Engine | undefined, enabled: boolean) {
+function useReadiness(engine: Engine | undefined, enabled: boolean, preparationFinishedAt?: string) {
   const [report, setReport] = useState<DeviceReadinessReport | null>(null)
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
@@ -104,14 +106,54 @@ function useReadiness(engine: Engine | undefined, enabled: boolean) {
     setChecking(false)
     if (enabled) void recheck()
     return () => { requestId.current++ }
-  }, [engine, enabled])
+  }, [engine, enabled, preparationFinishedAt])
 
   const currentReport = report?.engine === engine ? report : null
   return { report: currentReport, error, checking: checking || (enabled && !currentReport && !error), onRecheck: () => void recheck() }
 }
 
-function Setup({ runtime, onCreate, onClose }: {
+function ModelPreparation({ engine, jobs, device, run }: {
+  engine: Engine
+  jobs: Job[]
+  device: ReturnType<typeof useReadiness>
+  run: (action: () => Promise<unknown>) => Promise<void>
+}) {
+  const latest = jobs.find(job => job.kind === 'preparation' && job.engine === engine)
+  const [starting, setStarting] = useState(false)
+  const downloaded = latest?.state === 'succeeded' && device.report?.limits.cachedAssets === true
+
+  if (latest && isActive(latest)) {
+    return <JobCard job={latest} label={'Preparing ' + engines[engine].name}
+      cancel={() => void run(() => window.maestro.cancelJob({ jobId: latest.id }))} />
+  }
+
+  if (downloaded) return <p className="success-note" role="status"><Check size={16} /> Model files are ready on this device.</p>
+
+  async function prepare() {
+    setStarting(true)
+    try {
+      await run(() => window.maestro.startPreparation({ engine }))
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  return <section className="card train-card" aria-label="Prepare model downloads">
+    <div className="card-title">
+      <span className="section-icon"><Download size={21} /></span>
+      <div><h2>Prepare model files</h2><p>Download the model and runtime now. You can keep recording while they download.</p></div>
+    </div>
+    {latest?.state === 'failed' && <p className="error" role="alert">{latest.error}</p>}
+    <button className="button button-secondary" type="button" disabled={
+      starting || device.checking || device.report?.ready !== true || jobs.some(isActive)
+    } onClick={() => void prepare()}><Download size={17} /> {starting ? 'Starting…' : latest?.state === 'failed' ? 'Retry downloads' : 'Prepare model'}</button>
+  </section>
+}
+
+function Setup({ runtime, jobs, onCreate, onClose, run }: {
   runtime: Studio['runtime']
+  jobs: Job[]
+  run: (action: () => Promise<unknown>) => Promise<void>
   onCreate: (settings: { use: Use; name: string; engine: Engine; labels: VoiceLabel[] }) => Promise<void>
   onClose?: () => void
 }) {
@@ -122,7 +164,8 @@ function Setup({ runtime, onCreate, onClose }: {
   const [labels, setLabels] = useState<VoiceLabel[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const device = useReadiness(engine, step === 2)
+  const preparation = jobs.find(job => job.kind === 'preparation' && job.engine === engine)
+  const device = useReadiness(engine, step === 2, preparation?.finishedAt)
 
   function pickUse(next: Use) {
     if (!availableEngines(next).includes(engine)) setEngine('qwen')
@@ -158,7 +201,7 @@ function Setup({ runtime, onCreate, onClose }: {
           <div className="eyebrow muted">Step {step + 1} of 4</div>
           {step === 0 && <>
             <div className="title-line"><h1 tabIndex={-1}>How will you use<br />your voice?</h1><StudioInfo topic="usage" /></div>
-            <p className="setup-copy">Choose a use so MaestroAI can show you the right model licenses.</p>
+            <p className="setup-copy">Choose a use so ForgeMaestro can show you the right model licenses.</p>
             <div className="usage-options">
               {([
                 ['personal', UserRound, 'Personal use', 'Private projects, experiments and narration.'],
@@ -173,24 +216,15 @@ function Setup({ runtime, onCreate, onClose }: {
           </>}
           {step === 1 && <>
             <div className="title-line"><h1 tabIndex={-1}>Choose a model</h1><StudioInfo topic="engine" /></div>
-            <p className="setup-copy">MaestroAI downloads and prepares it when you start training.</p>
-            <div className="model-options">
-              {availableEngines(use).map((value, index) => {
-                const entry = engines[value]
-                const enabled = isSupported(value, runtime)
-                return <button className="choice model-choice" key={value} disabled={!enabled} onClick={() => { setEngine(value); setStep(2) }}>
-                  <span className="section-icon"><AudioLines size={21} /></span>
-                  <span className="model-choice-body"><strong>{entry.name} <span>{entry.variant}</span></strong><span>{entry.description}</span></span>
-                  <span className="pill">{!enabled ? 'Apple Silicon only' : index === 0 ? 'Recommended' : entry.license}</span>
-                  <ArrowRight className="model-choice-arrow" size={18} />
-                </button>
-              })}
-            </div>
+            <ModelChoices use={use} runtime={runtime} onSelect={value => { setEngine(value); setStep(2) }} />
           </>}
           {step === 2 && <>
             <div className="title-line"><h1 tabIndex={-1}>Check your device</h1><StudioInfo topic="readiness" /></div>
             <p className="setup-copy">See what this device needs to train {engines[engine].name}.</p>
-            <DeviceReadinessPanel {...device} />
+            <div className="job-list">
+              <DeviceReadinessPanel {...device} />
+              <ModelPreparation engine={engine} jobs={jobs} device={device} run={run} />
+            </div>
             <button className="button button-primary setup-continue" disabled={device.checking} onClick={() => setStep(3)}>Continue <ArrowRight size={17} /></button>
           </>}
           {step === 3 && <>
@@ -419,7 +453,8 @@ export default function App() {
   const [state, setState] = useState<Studio>()
   const [page, setPage] = useState<Page>('overview')
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem('maestro-project') ?? '')
-  const [modelId, setModelId] = useState('')
+  const [modelId, setModelId] = useState(() => localStorage.getItem('maestro-selected-voice') ?? '')
+  const [noteJobId, setNoteJobId] = useState(() => localStorage.getItem('maestro-last-voice-note') ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [epochs, setEpochs] = useState<number>()
@@ -434,7 +469,7 @@ export default function App() {
 
   useEffect(() => {
     if (!window.maestro) {
-      setError('Open MaestroAI from the desktop app to use the recording studio.')
+      setError('Open ForgeMaestro from the desktop app to use the recording studio.')
       return
     }
     refresh().then(next => { if (next.projects.length === 0) setPage('setup') }).catch(onError)
@@ -464,10 +499,11 @@ export default function App() {
   }
 
   const project = state?.projects.find(entry => entry.id === selectedId) ?? state?.projects[0]
-  const device = useReadiness(project?.engine, page === 'train' && Boolean(project))
+  const preparation = state?.jobs.find(job => job.kind === 'preparation' && job.engine === project?.engine)
+  const device = useReadiness(project?.engine, page === 'train' && Boolean(project), preparation?.finishedAt)
 
   if (!state) return <main className="boot"><Logo /><p role={error ? 'alert' : 'status'}>{error || 'Opening your studio…'}</p></main>
-  if (page === 'setup') return <Setup runtime={state.runtime} onClose={state.projects.length ? () => go('overview') : undefined}
+  if (page === 'setup') return <Setup runtime={state.runtime} jobs={state.jobs} run={run} onClose={state.projects.length ? () => go('overview') : undefined}
     onCreate={async settings => {
       const project = await window.maestro.createProject(settings)
       selectProject(project.id)
@@ -482,13 +518,26 @@ export default function App() {
   const count = project?.clips.filter(clip => !clip.id.startsWith('R')).length ?? 0
   const total = recordingPrompts.filter(prompt => !prompt.id.startsWith('R')).length
   const recordedMs = project?.clips.filter(clip => !clip.id.startsWith('R')).reduce((sum, clip) => sum + clip.durationMs, 0) ?? 0
-  const trainingExists = Boolean(state.jobs.some(isActive))
+  const trainingExists = state.jobs.some(isActive)
+  const noteJob = state.jobs.find(job => job.id === noteJobId)
+  const backgroundPreparation = state.jobs.find(job => job.kind === 'preparation' && isActive(job))
   const engine = project ? engines[project.engine] : undefined
   const minimumClips = project?.engine === 'gpt-sovits' ? 2 : 1
 
-  function openVoice(id: string) {
+  function selectVoice(id: string) {
     setModelId(id)
+    localStorage.setItem('maestro-selected-voice', id)
+  }
+
+  function openVoice(id: string) {
+    selectVoice(id)
     go('library')
+  }
+
+  async function createVoiceNote(input: DialogueTurn) {
+    const job = await window.maestro.startSynthesis(input)
+    setNoteJobId(job.id)
+    localStorage.setItem('maestro-last-voice-note', job.id)
   }
 
   async function train() {
@@ -522,9 +571,21 @@ export default function App() {
       </footer>
     </aside>
     <div className="workspace">
-      <header className="workspace-top drag"><div className="title-line">{sections.find(section => section.id === page)?.title}<StudioInfo topic={page === 'record' ? 'recording' : page === 'train' ? 'training' : page === 'library' ? 'library' : page === 'dialogue' ? 'dialogue' : 'setup'} /></div><span><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</span></header>
+      <header className="workspace-top drag"><div className="title-line">{sections.find(section => section.id === page)?.title}<StudioInfo topic={page === 'record' ? 'recording' : page === 'train' ? 'training' : page === 'library' ? 'library' : page === 'dialogue' ? 'dialogue' : 'setup'} /></div><span>{backgroundPreparation?.engine
+        ? <><Download size={15} /> Preparing {engines[backgroundPreparation.engine].name}</>
+        : <><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</>}</span></header>
       <main className="workspace-content">
         {error && <div className="alert" role="alert"><CircleHelp size={18} /><span>{error}</span><button className="icon-button" aria-label="Dismiss message" onClick={() => setError('')}><X size={16} /></button></div>}
+        {page === 'overview' && selectedModel && <HomeVoiceNote
+          models={models}
+          selectedModelId={selectedModel.id}
+          onSelectVoice={selectVoice}
+          onGenerate={createVoiceNote}
+          busy={noteJob ? isActive(noteJob) : false}
+          disabled={trainingExists && (!noteJob || !isActive(noteJob))}
+          result={<SpeechResult job={noteJob}
+            run={run} report={onError} label="Voice note" />}
+        />}
         {page === 'overview' && project && engine && <>
           <section className="card hero">
             <div className="hero-content">
@@ -546,9 +607,10 @@ export default function App() {
         {page === 'train' && project && engine && <>
           <div className="page-title"><h1>Training</h1><p>Build a reusable voice checkpoint for {project.name}.</p></div>
           <DeviceReadinessPanel {...device} />
+          <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} run={run} />
           <section className="card train-card">
             <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{count} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
-            <p className="muted">The first run prepares the model and its dependencies. Your recordings and the resulting checkpoint stay on this device.</p>
+            <p className="muted">Training prepares any missing model files. Your recordings and checkpoint stay on this device.</p>
             {count < minimumClips ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {minimumClips > 1 ? 'Record at least two training clips' : 'Record training clips'}</button> :
               <div className="train-actions"><label>Epochs <input className="field epochs" type="number" min={1} max={100} step={1} value={epochs ?? engine.epochs} onChange={event => setEpochs(Number(event.target.value))} /></label>
                 <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button></div>}
@@ -561,7 +623,7 @@ export default function App() {
         </>}
         {page === 'library' && <>
           <div className="page-title"><h1>Voice library</h1><p>Choose a trained voice, generate your script and save the audio.</p></div>
-          {selectedModel ? <PlayVoice models={models} selected={selectedModel} setSelected={model => setModelId(model.id)} state={state} run={run} report={onError} /> :
+          {selectedModel ? <PlayVoice models={models} selected={selectedModel} setSelected={model => selectVoice(model.id)} state={state} run={run} report={onError} /> :
             <Empty icon={<Library size={26} />} title="No trained voices yet" description="Completed checkpoints appear here for playback." action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />}
         </>}
         {page === 'dialogue' && (selectedModel

@@ -1,0 +1,154 @@
+import { useEffect, useId, useState } from 'react'
+import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal } from 'lucide-react'
+import { availableEngines, engines, isSupported } from '../catalog'
+import type { Engine, Studio, Use } from '../contracts'
+import type { DeviceReadinessReport } from '../device/DeviceReadiness'
+import './model-choices.css'
+
+type Runtime = Studio['runtime']
+type DeviceReports = Partial<Record<Engine, DeviceReadinessReport | null>>
+
+const choices = {
+  qwen: {
+    title: 'Great for everyday use',
+    reason: 'Train a voice that can read new text without a reference recording.',
+    icon: AudioLines,
+    setup: '5 to 25 min',
+    weights: '3 to 15 min',
+    cpu: '25 to 90 min',
+    apple: '5 to 20 min',
+    cuda: '5 to 20 min',
+  },
+  'gpt-sovits': {
+    title: 'Switch delivery with ease',
+    reason: 'Choose a reference take each time you want to change how a line sounds.',
+    icon: SlidersHorizontal,
+    setup: '10 to 35 min',
+    weights: '5 to 20 min',
+    cpu: '15 to 60 min',
+    cuda: '5 to 25 min',
+  },
+  f5: {
+    title: 'Expressive personal narration',
+    reason: 'Use a reference take to guide the pace and tone of a longer read.',
+    icon: BookOpen,
+    setup: '10 to 35 min',
+    weights: '5 to 20 min',
+    cpu: '25 to 90 min',
+  },
+  csm: {
+    title: 'Natural conversational delivery',
+    reason: 'Use a reference take to guide dialogue and back-and-forth speech.',
+    icon: MessagesSquare,
+    setup: '5 to 25 min',
+    weights: '3 to 15 min',
+    cpu: '5 to 25 min',
+    apple: '5 to 25 min',
+  },
+} satisfies Record<Engine, {
+  title: string
+  reason: string
+  icon: typeof AudioLines
+  setup: string
+  weights: string
+  cpu: string
+  apple?: string
+  cuda?: string
+}>
+
+function estimate(engine: Engine, runtime: Runtime, report: DeviceReports[Engine]) {
+  const detail = choices[engine]
+  const appleSilicon = runtime.platform === 'darwin' && runtime.arch === 'arm64'
+  const mode = report?.device.accelerator ?? (appleSilicon ? 'apple-gpu' : 'cpu')
+  if (report?.ready === false) {
+    return { setup: 'Check device first', duration: 'After device check', basis: 'A setup requirement needs attention.' }
+  }
+
+  const setup = report?.limits.cachedAssets ? 'Files cached'
+    : report?.limits.cachedRuntime ? `About ${detail.weights}`
+      : report?.limits.cachedWeights ? 'About 3 to 15 min'
+        : `About ${detail.setup}`
+  if (mode === 'apple-gpu' && 'apple' in detail) {
+    return { setup, duration: `About ${detail.apple}`, basis: 'Apple GPU estimate' }
+  }
+  if (mode === 'nvidia-detected' && 'cuda' in detail) {
+    return { setup, duration: `About ${detail.cuda}`, basis: `If CUDA is available · CPU about ${detail.cpu}` }
+  }
+  return { setup, duration: `About ${detail.cpu}`, basis: 'CPU estimate' }
+}
+
+export function ModelChoices({ use, runtime, onSelect }: {
+  use: Use
+  runtime: Runtime
+  onSelect: (engine: Engine) => void
+}) {
+  const [reports, setReports] = useState<DeviceReports>({})
+  const group = useId()
+
+  useEffect(() => {
+    let active = true
+    setReports({})
+    for (const engine of availableEngines(use)) {
+      if (!isSupported(engine, runtime)) continue
+      Promise.resolve().then(() => window.maestro.getDeviceReadiness({ engine })).then(report => {
+        if (active) setReports(previous => ({ ...previous, [engine]: report }))
+      }).catch(() => {
+        if (active) setReports(previous => ({ ...previous, [engine]: null }))
+      })
+    }
+    return () => { active = false }
+  }, [use, runtime.arch, runtime.platform])
+
+  return (
+    <div className="setup-model-choices">
+      <ul className="setup-model-list" aria-label="Model choices" aria-describedby={`${group}-timing`}>
+        {availableEngines(use).map(engine => {
+          const choice = choices[engine]
+          const model = engines[engine]
+          const supported = isSupported(engine, runtime)
+          const report = reports[engine]
+          const times = estimate(engine, runtime, report)
+          const id = `${group}-${engine}`
+          const Icon = choice.icon
+          const availabilityId = !supported || engine === 'qwen' ? ` ${id}-badge` : ''
+          return (
+            <li key={engine}>
+              <button
+                type="button"
+                className="setup-model-card"
+                data-recommended={engine === 'qwen' && supported}
+                disabled={!supported}
+                aria-labelledby={`${id}-title ${id}-model`}
+                aria-describedby={`${id}-reason${availabilityId}${supported ? ` ${id}-estimates` : ''}`}
+                onClick={() => onSelect(engine)}
+              >
+                <span className="setup-model-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
+                <span className="setup-model-body">
+                  <span className="setup-model-title-row">
+                    <strong className="setup-model-title" id={`${id}-title`}>{choice.title}</strong>
+                    {availabilityId && <span className="setup-model-badge" id={`${id}-badge`}>
+                      {supported ? 'Recommended' : 'Apple Silicon only'}
+                    </span>}
+                  </span>
+                  <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>
+                  <span className="setup-model-meta" id={`${id}-model`}>
+                    {model.name} {model.variant} <span aria-hidden="true">·</span> {model.license}
+                  </span>
+                  {supported && <span className="setup-model-estimates" id={`${id}-estimates`}>
+                    <span><span className="setup-model-term">Setup</span> <strong>{times.setup}</strong></span>
+                    <span><span className="setup-model-term">First test voice</span> <strong>{times.duration}</strong></span>
+                    <span className="setup-model-basis">{report === undefined ? 'Checking this device…' : times.basis}</span>
+                  </span>}
+                </span>
+                {supported && <ArrowRight className="setup-model-arrow" size={17} aria-hidden="true" />}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="setup-model-note" id={`${group}-timing`}>
+        Setup includes downloads. First test estimates cover training and playback for a short recording set after setup and recording.
+      </p>
+    </div>
+  )
+}

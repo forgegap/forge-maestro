@@ -42,12 +42,12 @@ async function ffmpegFor(dataDir, uvPath) {
     try {
       result = await run(uv, ['run', ...args], options)
     } catch {
-      throw new Error('MaestroAI could not prepare the local audio encoder.')
+      throw new Error('ForgeMaestro could not prepare the local audio encoder.')
     }
   }
   const encoder = result.stdout.trim()
   if (!path.isAbsolute(encoder) || !(await fs.stat(encoder)).isFile()) {
-    throw new Error('MaestroAI could not locate the local audio encoder.')
+    throw new Error('ForgeMaestro could not locate the local audio encoder.')
   }
   return encoder
 }
@@ -91,7 +91,7 @@ async function exportAudio({ sourcePath, destinationPath, format, dataDir, uvPat
           '-map', '0:a:0', '-map_metadata', '-1', ...encoding, staged,
         ], { maxBuffer: 64 * 1024, windowsHide: true })
       } catch {
-        throw new Error(`MaestroAI could not encode the audio as ${label}.`)
+        throw new Error(`ForgeMaestro could not encode the audio as ${label}.`)
       }
     }
     if (!(await fs.stat(staged)).size) throw new Error('The encoder returned an empty audio file.')

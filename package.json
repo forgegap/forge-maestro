@@ -1,6 +1,7 @@
 {
   "name": "forge-maestro",
-  "version": "0.2.0",
+  "productName": "ForgeMaestro",
+  "version": "0.3.0",
   "private": true,
   "description": "A local voice recording and model training studio",
   "author": "ForgeGap",
@@ -36,7 +37,7 @@
   },
   "build": {
     "appId": "ai.maestroai.studio",
-    "productName": "MaestroAI",
+    "productName": "ForgeMaestro",
     "directories": {
       "output": "release"
     },
@@ -78,7 +79,7 @@
       "hardenedRuntime": false,
       "notarize": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "MaestroAI uses your microphone to record your voice for local model training."
+        "NSMicrophoneUsageDescription": "ForgeMaestro uses your microphone to record your voice for local model training."
       }
     },
     "win": {

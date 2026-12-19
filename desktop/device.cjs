@@ -137,10 +137,10 @@ function buildDeviceReadinessReport(engine, device, assets) {
     add('platform', 'blocker', 'Local training requires macOS, Windows or Linux.')
   }
   if (!device.uvAvailable) {
-    add('uv', 'blocker', 'Forge Maestro couldn’t start uv, which prepares the local Python runtime. Reopen the bundled app or install uv and check again.')
+    add('uv', 'blocker', 'ForgeMaestro couldn’t start uv, which prepares the local Python runtime. Reopen the bundled app or install uv and check again.')
   }
   if (device.freeDiskBytes === null) {
-    add('disk-unknown', 'recommendation', 'Forge Maestro couldn’t measure free space on the drive that stores your voices.')
+    add('disk-unknown', 'recommendation', 'ForgeMaestro couldn’t measure free space on the drive that stores your voices.')
   } else if (device.freeDiskBytes < limits.minimumDiskBytes) {
     add('disk-minimum', 'blocker', `Make ${limits.minimumDiskBytes / GiB} GiB available on the drive that stores your voices, then check again.`)
   } else if (device.freeDiskBytes < limits.recommendedDiskBytes) {
@@ -155,7 +155,7 @@ function buildDeviceReadinessReport(engine, device, assets) {
   if (engine === 'f5' || (engine !== 'csm' && device.accelerator === 'cpu')) {
     add('cpu', 'recommendation', 'CPU training can take longer. Start with a short recording session.')
   } else if (device.accelerator === 'nvidia-detected') {
-    add('nvidia', 'recommendation', 'Forge Maestro detected an NVIDIA GPU. The training runtime checks CUDA support when it starts.')
+    add('nvidia', 'recommendation', 'ForgeMaestro detected an NVIDIA GPU. The training runtime checks CUDA support when it starts.')
   }
   return {
     engine, checkedAt: new Date().toISOString(), ready: issues.every((issue) => issue.severity !== 'blocker'),

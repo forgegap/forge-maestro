@@ -172,7 +172,7 @@ def runtime_for(request: dict) -> Path:
         return python
     uv = os.environ.get("MAESTRO_UV") or shutil.which("uv")
     if not uv:
-        raise RuntimeError("Install uv or reopen MaestroAI with its bundled runtime enabled.")
+        raise RuntimeError("Install uv or reopen ForgeMaestro with its bundled runtime enabled.")
     progress("Preparing the local Python runtime")
     launch([uv, "venv", "--allow-existing", "--python", "3.12", str(env)], env={"UV_CACHE_DIR": str(cache / "uv-cache")})
     packages = list(PLANS[engine]["packages"])

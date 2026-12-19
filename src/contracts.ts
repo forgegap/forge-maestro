@@ -21,9 +21,10 @@ export type Project = {
 }
 export type Job = {
   id: string
-  projectId: string
+  projectId?: string
   modelId?: string
-  kind: 'training' | 'synthesis'
+  engine?: Engine
+  kind: 'training' | 'synthesis' | 'preparation'
   dialogue?: true
   state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   stage: string
@@ -46,6 +47,7 @@ export interface Maestro {
   saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<unknown>
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
   getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
+  startPreparation(input: { engine: Engine }): Promise<Job>
   startTraining(input: { projectId: string; epochs: number }): Promise<Job>
   cancelJob(input: { jobId: string }): Promise<unknown>
   startSynthesis(input: DialogueTurn): Promise<Job>

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Forge Maestro’s first-party code is available under the Apache License 2.0. The components listed here retain their own terms. Review the terms for a model and its dependencies before using its weights, fine-tuned checkpoints or generated audio in a commercial project.
+ForgeMaestro’s first-party code is available under the Apache License 2.0. The components listed here retain their own terms. Review the terms for a model and its dependencies before using its weights, fine-tuned checkpoints or generated audio in a commercial project.
 
 ## Included in the desktop packages
 

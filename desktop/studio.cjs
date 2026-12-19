@@ -259,7 +259,7 @@ class Studio extends EventEmitter {
     try {
       this.#state = JSON.parse(fs.readFileSync(this.file, 'utf8'))
     } catch (error) {
-      if (error.code !== 'ENOENT') throw new Error('The MaestroAI library could not be read.', { cause: error })
+      if (error.code !== 'ENOENT') throw new Error('The ForgeMaestro library could not be read.', { cause: error })
       this.#state = { projects: [], jobs: [], models: [] }
     }
     let recovered = false
@@ -269,7 +269,7 @@ class Studio extends EventEmitter {
         state: 'failed',
         stage: 'Interrupted',
         progress: null,
-        error: 'MaestroAI closed before this job finished. Start it again to continue.',
+        error: 'ForgeMaestro closed before this job finished. Start it again to continue.',
         finishedAt: clock(),
       })
       recovered = true
@@ -446,7 +446,7 @@ class Studio extends EventEmitter {
     if (this.#active) throw new Error('Finish or cancel the current job before starting another.')
     const job = {
       id: randomUUID(),
-      projectId,
+      ...(projectId ? { projectId } : {}),
       ...(modelId ? { modelId } : {}),
       kind,
       state: 'queued',
@@ -461,6 +461,16 @@ class Studio extends EventEmitter {
 
   projectEngine(projectId) {
     return this.#project(projectId).engine
+  }
+
+  startPreparation({ engine }) {
+    if (!CATALOG.has(engine)) throw new Error('Choose a valid model.')
+    if (!engineAvailable(engine, this.runtime)) throw new Error('This model setup requires an Apple Silicon Mac.')
+    const { job, workDir } = this.#prepareJob(undefined, 'preparation')
+    job.engine = engine
+    job.stage = 'Checking local model files'
+    this.#run(job, 'prepare', workDir, { engine, dataDir: this.dataDir, workDir })
+    return this.getState().jobs.find(({ id }) => id === job.id)
   }
 
   startTraining({ projectId, epochs }) {
@@ -610,7 +620,7 @@ class Studio extends EventEmitter {
     })
     child.once('error', (error) => {
       active.failure = error.code === 'ENOENT'
-        ? 'MaestroAI could not start uv. Install uv or use a build that includes it.'
+        ? 'ForgeMaestro could not start uv. Install uv or use a build that includes it.'
         : error.message
     })
     readline.createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
@@ -652,7 +662,9 @@ class Studio extends EventEmitter {
         return
       }
       try {
-        if (job.kind === 'training') {
+        if (job.kind === 'preparation') {
+          if (active.result.prepared !== true) throw new Error('The runtime did not finish preparing the model.')
+        } else if (job.kind === 'training') {
           const descriptor = active.result.model
           const project = this.#project(job.projectId)
           validateModel(project.engine, descriptor, workDir, this.dataDir)
@@ -676,7 +688,9 @@ class Studio extends EventEmitter {
   #finish(job, state, error) {
     Object.assign(job, {
       state,
-      stage: { succeeded: 'Complete', failed: 'Failed', cancelled: 'Cancelled' }[state],
+      stage: state === 'succeeded' && job.kind === 'preparation'
+        ? 'Model files are ready'
+        : { succeeded: 'Complete', failed: 'Failed', cancelled: 'Cancelled' }[state],
       progress: state === 'succeeded' ? 1 : null,
       finishedAt: clock(),
       ...(error ? { error } : {}),

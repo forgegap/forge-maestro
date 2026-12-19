@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('maestro', {
   saveClip: send('saveClip'),
   getClip: sendBytes('getClip'),
   getDeviceReadiness: send('getDeviceReadiness'),
+  startPreparation: send('startPreparation'),
   startTraining: send('startTraining'),
   cancelJob: send('cancelJob'),
   startSynthesis: send('startSynthesis'),

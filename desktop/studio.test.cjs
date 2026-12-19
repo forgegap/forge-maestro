@@ -234,3 +234,26 @@ test('saves voice profiles and snapshots ordered cues across two speakers', asyn
   const reopened = new Studio(options)
   assert.deepEqual(reopened.getState(), studio.getState())
 })
+
+test('prepares model files as a background job without a project or recording', async (t) => {
+  const { studio, requests, options } = fixture(t, () => [
+    'console.log(JSON.stringify({ type: "progress", stage: "Preparing runtime", progress: 0.25 }))',
+    'setTimeout(() => console.log(JSON.stringify({ type: "result", prepared: true })), 30)',
+  ].join('\n'))
+  assert.throws(() => studio.startPreparation({ engine: 'unknown' }), /valid model/)
+  const started = studio.startPreparation({ engine: 'qwen' })
+  assert.throws(() => studio.startPreparation({ engine: 'qwen' }), /current job/)
+  const { command, request } = requests[0]
+  assert.equal(command, 'prepare')
+  assert.equal(request.engine, 'qwen')
+  assert.equal(request.dataDir, studio.dataDir)
+  assert.equal(request.clips, undefined)
+  assert.equal(started.projectId, undefined)
+  const completed = await waitForJob(studio, started.id)
+  assert.equal(completed.state, 'succeeded', completed.error)
+  assert.equal(completed.stage, 'Model files are ready')
+  assert.equal(completed.engine, 'qwen')
+  assert.deepEqual(studio.getState().models, [])
+  assert.deepEqual(studio.getState().projects, [])
+  assert.deepEqual(new Studio(options).getState().jobs, studio.getState().jobs)
+})

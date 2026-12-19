@@ -51,6 +51,13 @@ function registerIpc(renderer) {
     saveClip: (args) => studio.saveClip(args),
     getClip: (args) => studio.getClip(args),
     getDeviceReadiness: ({ engine }) => deviceReadiness(engine),
+    startPreparation: async ({ engine }) => {
+      const report = await deviceReadiness(engine)
+      if (!report.ready) {
+        throw new Error(report.issues.find(({ severity }) => severity === 'blocker')?.message ?? 'Review your device check before preparing the model.')
+      }
+      return studio.startPreparation({ engine })
+    },
     startTraining: async (args) => {
       const report = await deviceReadiness(studio.projectEngine(args.projectId))
       if (!report.ready) {
@@ -98,7 +105,7 @@ function registerIpc(renderer) {
         || event.senderFrame !== window.webContents.mainFrame
         || !trustedDocument(event.senderFrame?.url, renderer)
       ) {
-        throw new Error('This page cannot access the MaestroAI studio.')
+        throw new Error('This page cannot access the ForgeMaestro studio.')
       }
       return callback(args)
     })
@@ -126,7 +133,7 @@ function configurePermissions(renderer) {
 
 async function createWindow(renderer) {
   const nextWindow = new BrowserWindow({
-    title: 'MaestroAI',
+    title: 'ForgeMaestro',
     width: 1360,
     height: 900,
     minWidth: 780,
@@ -165,18 +172,34 @@ async function createWindow(renderer) {
       )
     `)
     if (!ready) throw new Error('The desktop renderer could not reach the secure preload.')
-    console.log('MaestroAI desktop smoke passed.')
+    console.log('ForgeMaestro desktop smoke passed.')
     app.exit(0)
   }
 }
 
 function reportStartupError(error) {
   console.error(error)
-  if (!smoke) dialog.showErrorBox('MaestroAI could not start', error.message)
+  if (!smoke) dialog.showErrorBox('ForgeMaestro could not start', error.message)
   app.exit(1)
 }
 
-if (smoke) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'maestroai-smoke-')))
+function configureUserData() {
+  if (smoke) {
+    app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'forge-maestro-smoke-')))
+    return
+  }
+  if (app.commandLine.hasSwitch('user-data-dir')) return
+
+  const appData = app.getPath('appData')
+  const current = path.join(appData, 'ForgeMaestro')
+  const candidates = [current, path.join(appData, 'forge-maestro'), path.join(appData, 'MaestroAI')]
+  // Legacy checkpoints include absolute paths, so keep their library in place.
+  const directory = candidates.find(candidate => fs.existsSync(path.join(candidate, 'studio', 'studio.json'))) ?? current
+  fs.mkdirSync(directory, { mode: 0o700, recursive: true })
+  app.setPath('userData', directory)
+}
+
+configureUserData()
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -196,7 +219,7 @@ if (!app.requestSingleInstanceLock()) {
       resources,
     })
     studio.on('change', sendState)
-    studio.on('storage-error', (error) => console.error('Could not save MaestroAI activity.', error))
+    studio.on('storage-error', (error) => console.error('Could not save ForgeMaestro activity.', error))
     registerIpc(renderer)
     configurePermissions(renderer)
     await createWindow(renderer)
