@@ -36,7 +36,9 @@ async function waitForJob(studio, jobId, predicate = (job) => !active.has(job.st
   assert.fail(`Timed out waiting for job ${jobId}: ${JSON.stringify(studio.getState().jobs)}`)
 }
 
-function fixture(t, createChild, runtime = { platform: 'darwin', arch: 'arm64' }) {
+const fixtureRuntime = { platform: process.platform, arch: process.platform === 'darwin' ? 'arm64' : process.arch }
+
+function fixture(t, createChild, runtime = fixtureRuntime) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-test-'))
   const runner = path.join(directory, 'runner.py')
   fs.writeFileSync(runner, '')
