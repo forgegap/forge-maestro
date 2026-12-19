@@ -1,0 +1,50 @@
+.generation-activity {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.generation-activity .job-progress progress {
+  flex: 1;
+  min-width: 0;
+}
+
+.generation-activity .job-progress span {
+  overflow-wrap: anywhere;
+}
+
+.generation-activity-history,
+.generation-activity-history ul {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.generation-activity-history {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.generation-activity-history > span {
+  font-weight: 600;
+}
+
+.generation-activity-history ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.generation-activity-history li {
+  background: var(--surface-raised);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-activity progress:indeterminate {
+    animation: none;
+    background-position: center;
+  }
+}
