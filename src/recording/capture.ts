@@ -13,7 +13,8 @@ type CaptureActivity = {
   seconds: number;
 };
 
-export const MAX_CLIP_SECONDS = 45;
+export const AUDIO_FILE_ACCEPT = '.wav,.mp3,.m4a,.aac,.flac,.ogg,.opus,.webm';
+const MAX_AUDIO_BYTES = 32 * 1024 * 1024;
 const MIN_VOICED_SECONDS = 0.25;
 const SILENCE_SECONDS = 1.6;
 
@@ -56,7 +57,7 @@ export class SpeechCapture {
   private inputSamples = 0;
   private noiseFloor = 0.003;
 
-  constructor(private readonly sampleRate: number) {}
+  constructor(private readonly sampleRate: number, private readonly maxClipSeconds: number) {}
 
   get ready() {
     return this.voicedSamples >= this.sampleRate * MIN_VOICED_SECONDS;
@@ -110,20 +111,21 @@ export class SpeechCapture {
       this.onsetSamples = 0;
     }
 
+    const trimmedTail = Math.max(0, this.silenceSamples - Math.ceil(this.sampleRate * 0.2));
     return {
       level: Math.min(1, Math.sqrt(rms / 0.19)),
       hasSpeech: this.frames.length > 0,
       ready: this.ready,
       shouldAdvance: this.ready && this.silenceSamples >= this.sampleRate * SILENCE_SECONDS,
-      atLimit: this.samples >= this.sampleRate * MAX_CLIP_SECONDS,
-      seconds: this.samples / this.sampleRate,
+      atLimit: this.samples >= this.sampleRate * this.maxClipSeconds,
+      seconds: Math.min((this.samples - trimmedTail) / this.sampleRate, this.maxClipSeconds),
     };
   }
 
   take(): Take | null {
     if (!this.ready) return null;
     const tail = Math.max(0, this.silenceSamples - Math.ceil(this.sampleRate * 0.2));
-    const outputLength = Math.min(this.samples - tail, MAX_CLIP_SECONDS * this.sampleRate);
+    const outputLength = Math.min(this.samples - tail, this.maxClipSeconds * this.sampleRate);
     const samples = new Float32Array(outputLength);
     let position = 0;
     for (const frame of this.frames) {
@@ -171,20 +173,15 @@ export async function openMicrophone(onSample: (samples: Float32Array) => void) 
   }
 }
 
-export async function importWav(file: File): Promise<Take> {
-  if (file.size > 32 * 1024 * 1024) throw new Error("Choose a WAV file smaller than 32 MB.");
-  const bytes = await file.arrayBuffer();
-  const header = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 12));
-  const signature = String.fromCharCode(...header);
-  if (!signature.startsWith("RIFF") || !signature.endsWith("WAVE")) {
-    throw new Error("Choose a valid WAV recording for this line.");
-  }
-
+export async function importAudio(file: File, maxSeconds: number): Promise<Take> {
+  if (file.size > MAX_AUDIO_BYTES) throw new Error("Choose an audio file no larger than 32 MB.");
   const context = new AudioContext({ sampleRate: 48_000 });
   try {
-    const audio = await context.decodeAudioData(bytes);
-    if (audio.duration < 0.3 || audio.duration > MAX_CLIP_SECONDS) {
-      throw new Error("Choose a clip between 0.3 and 45 seconds long.");
+    const audio = await context.decodeAudioData(await file.arrayBuffer()).catch(() => {
+      throw new Error("ForgeMaestro could not open this audio file. Try exporting it as WAV.");
+    });
+    if (audio.duration < 0.3 || audio.duration > maxSeconds) {
+      throw new Error(`Choose a clip between 0.3 and ${maxSeconds} seconds long.`);
     }
     const mono = new Float32Array(audio.length);
     for (let channel = 0; channel < audio.numberOfChannels; channel++) {

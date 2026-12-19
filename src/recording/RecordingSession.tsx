@@ -3,22 +3,27 @@ import {
   ArrowLeft, ArrowRight, AudioLines, Check, ChevronLeft, ChevronRight, Circle, FileUp,
   Headphones, Mic, Pause, Play, RotateCcw, SkipForward, Square,
 } from "lucide-react";
+import { engines } from "../catalog";
 import type { Project } from "../contracts";
-import { importWav, openMicrophone, SpeechCapture, type Take } from "./capture";
-import { referencePrompts, trainingPrompts, type Prompt } from "./corpus";
+import { AudioImports } from "./AudioImports";
+import { RecordingProgress } from "./RecordingProgress";
+import { AUDIO_FILE_ACCEPT, importAudio, openMicrophone, SpeechCapture, type Take } from "./capture";
+import { promptsForLevel, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
 import "./recording.css";
 
 type Section = "training" | "reference";
+type Source = "record" | "import";
 type Phase = "idle" | "connecting" | "listening" | "saving";
 type AfterSave = "advance" | "pause";
 type ActivePrompt = { prompt: Prompt; text: string; section: Section; index: number };
 type CaptureHandle = Awaited<ReturnType<typeof openMicrophone>>;
 type Clip = Project["clips"][number];
 
-const queues = {
-  training: [...trainingPrompts.filter((prompt) => !prompt.cue), ...trainingPrompts.filter((prompt) => prompt.cue)],
-  reference: referencePrompts,
-};
+const plans = [
+  { id: "quick", name: "Quick clone", detail: "A short script for a first listen." },
+  { id: "balanced", name: "Balanced", detail: "More sounds and ways of speaking." },
+  { id: "quality", name: "Best quality", detail: "The full script, with names of your own." },
+] as const;
 
 const deliveryNotes: Record<string, string> = {
   Neutral: "Use your everyday speaking voice. Let the punctuation guide you.",
@@ -38,7 +43,7 @@ function messageFor(error: unknown) {
     return "Microphone access was denied. Allow ForgeMaestro to use the microphone in your system settings.";
   }
   if (error instanceof DOMException && error.name === "NotFoundError") {
-    return "No microphone was found. Connect one or import a WAV recording.";
+    return "No microphone was found. Connect one or import a recording.";
   }
   return error instanceof Error ? error.message : "Something went wrong. Try again.";
 }
@@ -51,7 +56,14 @@ function formatDuration(milliseconds: number) {
 export default function RecordingSession({ project, onDone }: { project: Project; onDone: () => void }) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
-  const firstMissing = queues.training.findIndex((prompt) => !clips[prompt.id]);
+  const [source, setSource] = useState<Source>("record");
+  const [importing, setImporting] = useState(false);
+  const [level, setLevel] = useState<RecordingLevel>(project.recordingLevel ?? "balanced");
+  const [settingLevel, setSettingLevel] = useState(false);
+  const trainingQueue = promptsForLevel(level);
+  const queues = { training: trainingQueue, reference: referencePrompts };
+  const queuesRef = useRef(queues);
+  const firstMissing = trainingQueue.findIndex((prompt) => !clips[prompt.id]);
   const [section, setSection] = useState<Section>("training");
   const [index, setIndex] = useState(Math.max(0, firstMissing));
   const position = useRef({ section, index });
@@ -61,9 +73,9 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [recorded, setRecorded] = useState({ hasSpeech: false, seconds: 0 });
-  const [playing, setPlaying] = useState(false);
+  const [playingClip, setPlayingClip] = useState<string | null>(null);
   const [customText, setCustomText] = useState<Record<string, string>>(
-    () => Object.fromEntries(queues.training.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
+    () => Object.fromEntries(trainingPrompts.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
   );
   const customTextRef = useRef(customText);
   const meter = useRef<HTMLDivElement>(null);
@@ -79,14 +91,18 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const mounted = useRef(false);
   const updateAt = useRef(0);
   const selected = useRef<HTMLButtonElement>(null);
-  const disabled = phase === "connecting" || phase === "saving";
+  const disabled = phase === "connecting" || phase === "saving" || importing || settingLevel;
   const queue = queues[section];
   const prompt = queue[index];
   const text = (prompt.cue ? customText[prompt.id] : prompt.text) ?? "";
   const current = clips[prompt.id];
   const canAdvance = index < queue.length - 1;
   const recordedCount = queue.filter((item) => clips[item.id]).length;
-  const totalDuration = Object.values(clips).reduce((sum, clip) => sum + clip.durationMs, 0);
+  const guide = engines[project.engine].recording;
+  const samples = Object.values(clips).filter(clip => !/^T\d/i.test(clip.id));
+  const savedMs = samples.reduce((sum, clip) => sum + clip.durationMs, 0);
+  const captureActive = phase === "listening" && recorded.hasSpeech;
+  const liveMs = Math.max(0, recorded.seconds * 1000 - (current?.durationMs ?? 0));
 
   useEffect(() => {
     mounted.current = true;
@@ -120,7 +136,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
       URL.revokeObjectURL(playback.current.url);
       playback.current = null;
     }
-    setPlaying(false);
+    setPlayingClip(null);
   }
 
   function stopCapture() {
@@ -142,7 +158,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
 
   function currentPrompt(): ActivePrompt {
     const { section: activeSection, index: activeIndex } = position.current;
-    const activePrompt = queues[activeSection][activeIndex];
+    const activePrompt = queuesRef.current[activeSection][activeIndex];
     const activeText = activePrompt.cue ? customTextRef.current[activePrompt.id] ?? "" : activePrompt.text;
     return { prompt: activePrompt, text: activeText.trim(), section: activeSection, index: activeIndex };
   }
@@ -150,7 +166,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
   function arm(active: ActivePrompt) {
     if (!microphone.current || !active.text) return false;
     target.current = active;
-    buffer.current = new SpeechCapture(microphone.current.sampleRate);
+    buffer.current = new SpeechCapture(microphone.current.sampleRate, guide.maxClipSeconds);
     updateAt.current = 0;
     setRecorded({ hasSpeech: false, seconds: 0 });
     setPhase("listening");
@@ -164,7 +180,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
     setNotice("");
     setError("");
     const active = position.current;
-    const next = Math.max(0, Math.min(queues[active.section].length - 1, active.index + delta));
+    const next = Math.max(0, Math.min(queuesRef.current[active.section].length - 1, active.index + delta));
     selectPrompt(active.section, next);
   }
 
@@ -174,8 +190,44 @@ export default function RecordingSession({ project, onDone }: { project: Project
     stopPlayback();
     setNotice("");
     setError("");
-    const nextMissing = queues[nextSection].findIndex((item) => !clipsRef.current[item.id]);
+    const nextMissing = queuesRef.current[nextSection].findIndex((item) => !clipsRef.current[item.id]);
     selectPrompt(nextSection, requestedIndex ?? Math.max(0, nextMissing));
+  }
+
+  async function storeTake(id: string, text: string, style: string, take: Take) {
+    const clip = await window.maestro.saveClip({
+      projectId: project.id, promptId: id, text, style, durationMs: take.durationMs, wav: take.wav,
+    });
+    if (!mounted.current) return;
+    clipsRef.current = { ...clipsRef.current, [clip.id]: clip };
+    setClips(clipsRef.current);
+  }
+
+  async function chooseLevel(next: RecordingLevel) {
+    if (level === next || disabled || phase === "listening") return;
+    setSettingLevel(true);
+    setError("");
+    try {
+      await window.maestro.setRecordingLevel({ projectId: project.id, level: next });
+      if (!mounted.current) return;
+      const nextQueue = promptsForLevel(next);
+      queuesRef.current = { ...queuesRef.current, training: nextQueue };
+      setLevel(next);
+      selectPrompt("training", Math.max(0, nextQueue.findIndex(prompt => !clipsRef.current[prompt.id])));
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally {
+      setSettingLevel(false);
+    }
+  }
+
+  async function chooseSource(next: Source) {
+    if (source === next || disabled) return;
+    if (phase === "listening" && !await pause()) return;
+    stopPlayback();
+    setNotice("");
+    setError("");
+    setSource(next);
   }
 
   async function save(take: Take, active: ActivePrompt, next: AfterSave) {
@@ -187,24 +239,9 @@ export default function RecordingSession({ project, onDone }: { project: Project
     setError("");
     setPhase("saving");
     try {
-      const clip = {
-        id: active.prompt.id,
-        text: active.text,
-        style: active.prompt.style,
-        durationMs: take.durationMs,
-      } satisfies Clip;
-      await window.maestro.saveClip({
-        projectId: project.id,
-        promptId: clip.id,
-        text: clip.text,
-        style: clip.style,
-        durationMs: clip.durationMs,
-        wav: take.wav,
-      });
+      await storeTake(active.prompt.id, active.text, active.prompt.style, take);
       if (!mounted.current) return false;
-      clipsRef.current = { ...clipsRef.current, [clip.id]: clip };
-      setClips(clipsRef.current);
-      const nextPrompt = queues[active.section].findIndex((item, i) => i > active.index && !clipsRef.current[item.id]);
+      const nextPrompt = queuesRef.current[active.section].findIndex((item, i) => i > active.index && !clipsRef.current[item.id]);
       if (next === "advance" && nextPrompt >= 0) {
         selectPrompt(active.section, nextPrompt);
         if (!arm(currentPrompt())) stopCapture();
@@ -289,8 +326,8 @@ export default function RecordingSession({ project, onDone }: { project: Project
     }
   }
 
-  async function play() {
-    if (playing) {
+  async function play(clipId: string) {
+    if (playingClip === clipId) {
       stopPlayback();
       return;
     }
@@ -299,9 +336,8 @@ export default function RecordingSession({ project, onDone }: { project: Project
     setNotice("");
     setError("");
     const token = ++playbackRequest.current;
-    const active = currentPrompt();
     try {
-      const bytes = await window.maestro.getClip({ projectId: project.id, promptId: active.prompt.id });
+      const bytes = await window.maestro.getClip({ projectId: project.id, promptId: clipId });
       if (!mounted.current || token !== playbackRequest.current) return;
       const file = new Uint8Array(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes);
       const url = URL.createObjectURL(new Blob([file], { type: "audio/wav" }));
@@ -311,7 +347,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
         if (playback.current?.audio === audio) stopPlayback();
       };
       await audio.play();
-      if (playback.current?.audio === audio) setPlaying(true);
+      if (playback.current?.audio === audio) setPlayingClip(clipId);
     } catch (cause) {
       if (mounted.current && token === playbackRequest.current) {
         stopPlayback();
@@ -331,7 +367,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
     setError("");
     setPhase("saving");
     try {
-      const take = await importWav(file);
+      const take = await importAudio(file, guide.maxClipSeconds);
       if (mounted.current) await save(take, active, "pause");
     } catch (cause) {
       if (mounted.current) {
@@ -367,15 +403,42 @@ export default function RecordingSession({ project, onDone }: { project: Project
             <ArrowLeft size={16} aria-hidden="true" /> {project.name}
           </button>
           <h1>Recording studio</h1>
-          <p>Read each line in your own voice. Your recordings stay on this device.</p>
+          <p>Read from a script or bring your own takes. Your recordings stay on this device.</p>
         </div>
         <button type="button" className="button button-secondary" onClick={() => void finish()} disabled={disabled}>
           Finish session <ArrowRight size={16} aria-hidden="true" />
         </button>
       </header>
 
+      <fieldset className="rec-plans" disabled={disabled || phase === "listening"}>
+        <legend>Recording plan</legend>
+        <div className="rec-plan-options">
+          {plans.map(plan => <label key={plan.id} className="rec-plan">
+            <input name="recording-plan" type="radio" checked={level === plan.id} onChange={() => void chooseLevel(plan.id)} />
+            <span><strong>{plan.name}</strong><small>{plan.detail}</small></span>
+          </label>)}
+        </div>
+      </fieldset>
+
       <div className="rec-layout">
-        <div className="rec-stage">
+        <div className="rec-stage" data-source={source}>
+          <div className="rec-source" role="group" aria-label="Audio source">
+            <button type="button" aria-pressed={source === "record"} disabled={disabled} onClick={() => void chooseSource("record")}>
+              <Mic size={16} aria-hidden="true" /> Record audio
+            </button>
+            <button type="button" aria-pressed={source === "import"} disabled={disabled} onClick={() => void chooseSource("import")}>
+              <FileUp size={16} aria-hidden="true" /> Import files
+            </button>
+          </div>
+          <div className="rec-mode" hidden={source !== "import"}>
+            <AudioImports maxSeconds={guide.maxClipSeconds} saved={samples.filter(clip => clip.id.startsWith("I-"))}
+              playingClip={playingClip} onPlay={id => void play(id)} onBusy={setImporting} onSave={async draft => {
+                const take = await importAudio(draft.file, guide.maxClipSeconds);
+                if (mounted.current) await storeTake(draft.id, draft.transcript.trim(), "Neutral", take);
+              }} />
+            {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
+          </div>
+          <div className="rec-mode rec-record-mode" hidden={source !== "record"}>
           <div className="rec-stage-top">
             <div className="rec-mark"><Mic size={22} aria-hidden="true" /></div>
             <label className="rec-switch">
@@ -412,7 +475,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
                 />
               </div>
             ) : <h2>{text}</h2>}
-            <p>{deliveryNotes[prompt.style] ?? "Speak naturally and leave a short pause at the end."}</p>
+            <p>{prompt.direction ?? deliveryNotes[prompt.style] ?? "Speak naturally and leave a short pause at the end."}</p>
           </div>
 
           <div className="rec-monitor">
@@ -438,15 +501,15 @@ export default function RecordingSession({ project, onDone }: { project: Project
               </button>
             )}
             {current && (
-              <button type="button" className="button button-secondary" onClick={() => void play()} disabled={disabled}>
-                {playing ? <Square size={15} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-                {playing ? "Stop playback" : "Play take"}
+              <button type="button" className="button button-secondary" onClick={() => void play(current.id)} disabled={disabled || phase === "listening"}>
+                {playingClip === current.id ? <Square size={15} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                {playingClip === current.id ? "Stop playback" : "Play take"}
               </button>
             )}
-            <button type="button" className="button button-ghost" onClick={() => importInput.current?.click()} disabled={disabled || !text.trim()}>
-              <FileUp size={16} aria-hidden="true" /> Import WAV
+            <button type="button" className="button button-ghost" onClick={() => importInput.current?.click()} disabled={disabled || phase === "listening" || !text.trim()}>
+              <FileUp size={16} aria-hidden="true" /> Import take
             </button>
-            <input type="file" accept=".wav,audio/wav,audio/x-wav" aria-label="Import a WAV take" hidden ref={importInput} onChange={(event) => void importRecording(event)} />
+            <input type="file" accept={AUDIO_FILE_ACCEPT} aria-label="Import a take for this line" hidden ref={importInput} onChange={(event) => void importRecording(event)} />
           </div>
 
           {error ? (
@@ -477,12 +540,16 @@ export default function RecordingSession({ project, onDone }: { project: Project
               </button>
             </div>
           </footer>
+          </div>
         </div>
 
-        <aside className="rec-queue" aria-label="Recording script">
+        <aside className="rec-sidebar" aria-label="Recording progress and script">
+          <RecordingProgress savedMs={savedMs} liveMs={liveMs} targetMs={guide.targetMs[level]}
+            clipCount={samples.length} minimumClips={guide.minimumClips} recording={captureActive} />
+          <div className="rec-quiet-tip rec-model-tip"><Headphones size={17} aria-hidden="true" /><p>{guide.tip}</p></div>
+        <section className="rec-queue" hidden={source !== "record"} aria-label="Recording script">
           <header className="rec-queue-header">
             <div><AudioLines size={19} aria-hidden="true" /><h2>Recording script</h2></div>
-            <span>{formatDuration(totalDuration)} recorded</span>
           </header>
           <div className="rec-sections" aria-label="Script sections">
             <button type="button" aria-pressed={section === "training"} onClick={() => jump("training")} disabled={disabled}>Training</button>
@@ -511,10 +578,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
               </li>
             ))}
           </ol>
-          <div className="rec-quiet-tip">
-            <Headphones size={17} aria-hidden="true" />
-            <p>Use a quiet room, a steady mic position and your natural accent.</p>
-          </div>
+        </section>
         </aside>
       </div>
     </section>

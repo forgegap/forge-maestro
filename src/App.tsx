@@ -20,7 +20,7 @@ import { VoiceLanguageField } from './voice/VoiceLanguageField'
 import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
 import RecordingSession from './recording/RecordingSession'
-import { evaluationPrompts, recordingPrompts } from './recording/corpus'
+import { evaluationPrompts, promptsForLevel } from './recording/corpus'
 
 type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue'
 
@@ -515,14 +515,17 @@ export default function App() {
   const models = state.models
   const selectedModel = models.find(model => model.id === modelId) ?? models[0]
   const projectModels = models.filter(model => model.projectId === project?.id)
-  const count = project?.clips.filter(clip => !clip.id.startsWith('R')).length ?? 0
-  const total = recordingPrompts.filter(prompt => !prompt.id.startsWith('R')).length
-  const recordedMs = project?.clips.filter(clip => !clip.id.startsWith('R')).reduce((sum, clip) => sum + clip.durationMs, 0) ?? 0
+  const samples = project?.clips.filter(clip => !/^T\d/i.test(clip.id)) ?? []
+  const plan = promptsForLevel(project?.recordingLevel ?? 'balanced')
+  const guidedCount = plan.filter(prompt => samples.some(clip => clip.id === prompt.id)).length
+  const importedCount = samples.filter(clip => clip.id.startsWith('I-')).length
+  const recordedMs = samples.reduce((sum, clip) => sum + clip.durationMs, 0)
   const trainingExists = state.jobs.some(isActive)
   const noteJob = state.jobs.find(job => job.id === noteJobId)
   const backgroundPreparation = state.jobs.find(job => job.kind === 'preparation' && isActive(job))
   const engine = project ? engines[project.engine] : undefined
-  const minimumClips = project?.engine === 'gpt-sovits' ? 2 : 1
+  const minimumClips = engine?.recording.minimumClips ?? 1
+  const missingReference = project?.engine === 'gpt-sovits' && !samples.some(clip => clip.durationMs >= 3000 && clip.durationMs <= 10000)
 
   function selectVoice(id: string) {
     setModelId(id)
@@ -592,13 +595,13 @@ export default function App() {
               <span className="pill"><Radio size={14} /> {project.use === 'personal' ? 'Personal voice' : 'Commercial voice'}</span>
               <h1>{project.name}</h1>
               <p>Record your voice, train a checkpoint and hear it read your own text.</p>
-              <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {count ? 'Continue recording' : 'Start recording'}</button>
+              <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {samples.length ? 'Continue recording' : 'Start recording'}</button>
                 <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button></div>
             </div>
             <Waveform className="hero-wave" />
           </section>
           <div className="overview-grid">
-            <section className="card metric-card"><span className="section-icon"><Mic size={22} /></span><div><h2>Recordings</h2><p>{count} of {total} training prompts · {duration(recordedMs)} recorded</p></div><progress max={Math.max(total, 1)} value={count} aria-label="Training prompts recorded" /></section>
+            <section className="card metric-card"><span className="section-icon"><Mic size={22} /></span><div><h2>Recordings</h2><p>{guidedCount} of {plan.length} planned lines{importedCount > 0 ? ' · ' + importedCount + ' imported' : ''} · {duration(recordedMs)} of audio</p></div><progress max={plan.length} value={guidedCount} aria-label="Planned lines recorded" /></section>
             <section className="card metric-card"><span className="section-icon"><Sparkles size={22} /></span><div><h2>{engine.name}</h2><p>{engine.variant} · {engine.license}</p></div><span className="pill">{engine.build}</span></section>
           </div>
           {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
@@ -609,9 +612,9 @@ export default function App() {
           <DeviceReadinessPanel {...device} />
           <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} run={run} />
           <section className="card train-card">
-            <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{count} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
+            <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{samples.length} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
             <p className="muted">Training prepares any missing model files. Your recordings and checkpoint stay on this device.</p>
-            {count < minimumClips ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {minimumClips > 1 ? 'Record at least two training clips' : 'Record training clips'}</button> :
+            {samples.length < minimumClips || missingReference ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {samples.length < minimumClips ? minimumClips > 1 ? 'Add at least two training clips' : 'Add a training clip' : 'Add a 3 to 10 second take'}</button> :
               <div className="train-actions"><label>Epochs <input className="field epochs" type="number" min={1} max={100} step={1} value={epochs ?? engine.epochs} onChange={event => setEpochs(Number(event.target.value))} /></label>
                 <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button></div>}
           </section>

@@ -18,9 +18,10 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 ## Record and train
 
 1. Choose personal or commercial use and compare the model cards. The cards estimate model setup and the time to a first test voice after recording. In the device check, choose **Prepare model** to download the runtime and model files while you record. Then name the voice project.
-2. In Record, choose a prompt and allow microphone access. Hands-free mode waits for speech followed by silence, saves the take and advances. You can advance manually, pause, return to a previous take, play it back or replace it. The recording corpus includes delivery cues and a separate held-out playback set.
-3. Open Training. The app checks platform support, local storage, RAM, the compute device and the runtime launcher. Resolve any blockers and start a run. The app downloads the pinned releases, prepares recordings and shows progress. A failed or interrupted run retains its log and your original takes.
-4. Open Voice library and select a checkpoint. Use the same audition sample across checkpoints to compare how they sound.
+2. In Record, choose **Quick clone**, **Balanced** or **Best quality**. The plan sets your guided script and sample-duration target for the selected model. Changing plans keeps the takes you already saved. The scripts include several emotions and spoken reactions, with directions beside the line.
+3. Choose **Record audio** for hands-free or manual recording. You can pause, go back, play a take or replace it. Choose **Import files** to add existing clips with their exact transcripts. ForgeMaestro decodes audio on your device. Use files up to 32 MB and 45 seconds each, or 30 seconds each for F5-TTS. The orb tracks accepted audio from both sources toward the plan's target.
+4. Open Training. The app checks platform support, local storage, RAM, the compute device and the runtime launcher. Resolve any blockers and start a run. The app downloads the pinned releases, prepares recordings and shows progress. A failed or interrupted run retains its log and your original takes.
+5. Open Voice library and select a checkpoint. Use the same audition sample across checkpoints to compare how they sound.
 
 | Model | License | Training route |
 | --- | --- | --- |

@@ -1,4 +1,5 @@
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
+import type { RecordingLevel } from './recording/corpus'
 
 export const MAX_SCRIPT_CHARS = 20_000
 export type AudioFormat = 'wav' | 'mp3' | 'm4a' | 'flac' | 'ogg' | 'opus' | 'aiff' | 'webm' | 'aac'
@@ -11,6 +12,7 @@ export type VoiceProfileInput = { modelId: string; name: string; labels: VoiceLa
 export type VoiceEffectInput = { modelId: string; effect: 'laughs' }
 export type Clip = { id: string; text: string; style: string; durationMs: number }
 export type Project = {
+  recordingLevel?: RecordingLevel
   id: string
   name: string
   use: Use
@@ -44,7 +46,8 @@ export type Studio = {
 export interface Maestro {
   getState(): Promise<Studio>
   createProject(input: { name: string; use: Use; engine: Engine; labels?: VoiceLabel[] }): Promise<Project>
-  saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<unknown>
+  saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<Clip>
+  setRecordingLevel(input: { projectId: string; level: RecordingLevel }): Promise<Project>
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
   getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
   startPreparation(input: { engine: Engine }): Promise<Job>
