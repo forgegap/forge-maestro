@@ -257,6 +257,8 @@ test('saves voice profiles and snapshots ordered cues across two speakers', asyn
 test('prepares model files as a background job without a project or recording', async (t) => {
   const { studio, requests, options } = fixture(t, () => [
     'console.log(JSON.stringify({ type: "progress", stage: "Preparing runtime", progress: 0.25 }))',
+    'console.log(JSON.stringify({ type: "progress", stage: "Downloading test weights" }))',
+    'console.log("Fetching 5 files:  40%|abc| 2/5 [00:04<?, ?it/s]")',
     'setTimeout(() => console.log(JSON.stringify({ type: "result", prepared: true })), 30)',
   ].join('\n'))
   assert.throws(() => studio.startPreparation({ engine: 'unknown' }), /valid model/)
@@ -272,6 +274,9 @@ test('prepares model files as a background job without a project or recording', 
   assert.equal(completed.state, 'succeeded', completed.error)
   assert.equal(completed.stage, 'Model files are ready')
   assert.equal(completed.engine, 'qwen')
+  assert.deepEqual(completed.timing.phases.map(({ kind }) => kind), ['setup', 'setup', 'download'])
+  assert.deepEqual(completed.timing.files, { done: 2, total: 5 })
+  assert.ok(completed.timing.phases.every(({ beganAtMs, endedAtMs }) => endedAtMs >= beganAtMs))
   assert.deepEqual(studio.getState().models, [])
   assert.deepEqual(studio.getState().projects, [])
   assert.deepEqual(new Studio(options).getState().jobs, studio.getState().jobs)

@@ -56,7 +56,7 @@ const choices = {
   cuda?: string
 }>
 
-function estimate(engine: Engine, runtime: Runtime, report: DeviceReports[Engine]) {
+export function estimateModelChoice(engine: Engine, runtime: Runtime, report: DeviceReports[Engine]) {
   const detail = choices[engine]
   const appleSilicon = runtime.platform === 'darwin' && runtime.arch === 'arm64'
   const mode = report?.device.accelerator ?? (appleSilicon ? 'apple-gpu' : 'cpu')
@@ -107,7 +107,7 @@ export function ModelChoices({ use, runtime, onSelect }: {
           const model = engines[engine]
           const supported = isSupported(engine, runtime)
           const report = reports[engine]
-          const times = estimate(engine, runtime, report)
+          const times = estimateModelChoice(engine, runtime, report)
           const id = `${group}-${engine}`
           const Icon = choice.icon
           const availabilityId = !supported || engine === 'qwen' ? ` ${id}-badge` : ''

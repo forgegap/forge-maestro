@@ -496,6 +496,7 @@ class Studio extends EventEmitter {
     const clips = project.clips.filter(({ id }) => !/^T\d/i.test(id))
     if (clips.length === 0) throw new Error('Record a take outside the held-out listening test before training.')
     const { job, workDir } = this.#prepareJob(project.id, 'training')
+    job.engine = project.engine
     const clipDir = this.#clipDirectory(project.id)
     const snapshot = privateDirectory(path.join(workDir, 'recordings'))
     const trainingClips = clips.map((clip) => {
@@ -593,12 +594,75 @@ class Studio extends EventEmitter {
     if (!cleaned) return
     job.logs.push(cleaned.slice(0, 2000))
     if (job.logs.length > LOG_LIMIT) job.logs.shift()
+    if (ACTIVE.has(job.state) && job.timing) {
+      const phase = job.timing.phases.at(-1)
+      const files = phase?.kind === 'download'
+        ? /Fetching \d+ files:\s*\d+%\|[^|]*\|\s*(\d+)\/(\d+)(?:\s|\[|$)/.exec(cleaned)
+        : null
+      const fileCount = files?.slice(1).map(Number)
+      const validCount = fileCount && fileCount[1] > 0 && fileCount[0] <= fileCount[1]
+      const now = Date.now()
+      if (validCount || now - job.timing.activityAtMs >= 1000) {
+        job.timing = {
+          ...job.timing,
+          activityAtMs: now,
+          ...(validCount ? { files: { done: fileCount[0], total: fileCount[1] } } : {}),
+        }
+      }
+    }
     this.#schedulePersist()
+  }
+
+  #observePhase(job, now) {
+    const timing = job.timing
+    if (!timing) return
+    const label = job.stage
+    const kind = /download|preparing sesame.s text and speech tokenizers/i.test(label) ? 'download'
+      : /^(saved|saving) |model files are ready/i.test(label) ? 'saving'
+        : label === 'Preparing runtime' ? 'setup'
+          : job.kind === 'synthesis' ? 'synthesis'
+            : job.kind === 'training' && /^training /i.test(label) ? 'training'
+              : job.kind === 'training' && job.progress !== null ? 'recordings'
+                : 'setup'
+    const phases = timing.phases
+    const previous = phases.at(-1)
+    const changed = !previous || previous.label !== label
+    const phase = changed ? { label, kind, beganAtMs: now, samples: [] } : previous
+    const lastSample = phase.samples.at(-1)
+    const collect = job.progress !== null &&
+      (!lastSample || job.progress - lastSample.fraction >= .012)
+    const samples = collect ? [...phase.samples.slice(-7), { atMs: now, fraction: job.progress }] : phase.samples
+    const updated = { ...phase, samples }
+    const history = changed
+      ? [...phases.slice(0, -1), ...(previous ? [{ ...previous, endedAtMs: now }] : [])]
+      : phases.slice(0, -1)
+    const { files, ...details } = timing
+    job.timing = {
+      ...details,
+      activityAtMs: now,
+      phases: [...history.slice(-39), updated],
+      ...(!changed && files ? { files } : {}),
+    }
   }
 
   #run(job, command, workDir, request) {
     const requestFile = path.join(workDir, 'request.json')
     atomicWrite(requestFile, JSON.stringify(request))
+    const now = Date.now()
+    job.timing = {
+      platform: this.runtime.platform,
+      arch: this.runtime.arch,
+      activityAtMs: now,
+      phases: [],
+      ...(job.kind === 'training' ? {
+        workload: {
+          epochs: request.epochs,
+          clips: request.clips.length,
+          audioMs: request.clips.reduce((total, clip) => total + clip.durationMs, 0),
+        },
+      } : {}),
+    }
+    this.#observePhase(job, now)
     this.#state.jobs.unshift(job)
     this.#persist()
     let child
@@ -657,6 +721,7 @@ class Studio extends EventEmitter {
         job.progress = typeof event.progress === 'number' && Number.isFinite(event.progress)
           ? Math.max(0, Math.min(1, event.progress))
           : null
+        this.#observePhase(job, Date.now())
         this.#schedulePersist()
       } else if (event?.type === 'result') {
         active.result = event
@@ -706,13 +771,16 @@ class Studio extends EventEmitter {
   }
 
   #finish(job, state, error) {
+    const now = Date.now()
+    const phase = job.timing?.phases.at(-1)
+    if (phase) job.timing = { ...job.timing, phases: [...job.timing.phases.slice(0, -1), { ...phase, endedAtMs: now }] }
     Object.assign(job, {
       state,
       stage: state === 'succeeded' && job.kind === 'preparation'
         ? 'Model files are ready'
         : { succeeded: 'Complete', failed: 'Failed', cancelled: 'Cancelled' }[state],
       progress: state === 'succeeded' ? 1 : null,
-      finishedAt: clock(),
+      finishedAt: new Date(now).toISOString(),
       ...(error ? { error } : {}),
     })
     this.#persist()

@@ -21,6 +21,14 @@ export type Project = {
   clips: Clip[]
   labels?: VoiceLabel[]
 }
+export type TrainingWorkload = { epochs: number; clips: number; audioMs: number }
+export type JobPhase = {
+  label: string
+  kind: 'setup' | 'download' | 'recordings' | 'training' | 'saving' | 'synthesis'
+  beganAtMs: number
+  endedAtMs?: number
+  samples: { atMs: number; fraction: number }[]
+}
 export type Job = {
   id: string
   projectId?: string
@@ -35,6 +43,14 @@ export type Job = {
   error?: string
   createdAt: string
   finishedAt?: string
+  timing?: {
+    platform: string
+    arch: string
+    activityAtMs: number
+    phases: JobPhase[]
+    workload?: TrainingWorkload
+    files?: { done: number; total: number }
+  }
 }
 export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string; styles: string[]; labels?: VoiceLabel[]; effects?: string[] }
 export type Studio = {

@@ -9,7 +9,7 @@ import { availableEngines, engines } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
 import type { AudioFormat, DialogueTurn, Engine, Job, Model, Studio, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
-import { ModelChoices } from './setup/ModelChoices'
+import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import { MotionStep } from './ui/MotionStep'
@@ -21,6 +21,8 @@ import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
 import RecordingSession from './recording/RecordingSession'
 import { evaluationPrompts, promptsForLevel } from './recording/corpus'
+import { JobTiming, TrainingOptions } from './training/JobTiming'
+import { formatElapsed } from './training/job-timing'
 
 type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue'
 
@@ -112,10 +114,11 @@ function useReadiness(engine: Engine | undefined, enabled: boolean, preparationF
   return { report: currentReport, error, checking: checking || (enabled && !currentReport && !error), onRecheck: () => void recheck() }
 }
 
-function ModelPreparation({ engine, jobs, device, run }: {
+function ModelPreparation({ engine, jobs, device, runtime, run }: {
   engine: Engine
   jobs: Job[]
   device: ReturnType<typeof useReadiness>
+  runtime: Studio['runtime']
   run: (action: () => Promise<unknown>) => Promise<void>
 }) {
   const latest = jobs.find(job => job.kind === 'preparation' && job.engine === engine)
@@ -123,11 +126,15 @@ function ModelPreparation({ engine, jobs, device, run }: {
   const downloaded = latest?.state === 'succeeded' && device.report?.limits.cachedAssets === true
 
   if (latest && isActive(latest)) {
-    return <JobCard job={latest} label={'Preparing ' + engines[engine].name}
+    return <JobCard job={latest} label={'Preparing ' + engines[engine].name} history={jobs} runtime={runtime}
       cancel={() => void run(() => window.maestro.cancelJob({ jobId: latest.id }))} />
   }
 
-  if (downloaded) return <p className="success-note" role="status"><Check size={16} /> Model files are ready on this device.</p>
+  if (downloaded) {
+    const elapsed = Date.parse(latest.finishedAt ?? '') - Date.parse(latest.createdAt)
+    return <p className="success-note" role="status"><Check size={16} /> Model files are ready on this device.
+      {latest.timing && elapsed >= 1000 ? ` Preparation took ${formatElapsed(elapsed)}.` : ''}</p>
+  }
 
   async function prepare() {
     setStarting(true)
@@ -143,6 +150,9 @@ function ModelPreparation({ engine, jobs, device, run }: {
       <span className="section-icon"><Download size={21} /></span>
       <div><h2>Prepare model files</h2><p>Download the model and runtime now. You can keep recording while they download.</p></div>
     </div>
+    {device.report?.ready && !device.report.limits.cachedAssets && <p className="muted">
+      {estimateModelChoice(engine, runtime, device.report).setup} for setup. Your connection speed can change this.
+    </p>}
     {latest?.state === 'failed' && <p className="error" role="alert">{latest.error}</p>}
     <button className="button button-secondary" type="button" disabled={
       starting || device.checking || device.report?.ready !== true || jobs.some(isActive)
@@ -223,7 +233,7 @@ function Setup({ runtime, jobs, onCreate, onClose, run }: {
             <p className="setup-copy">See what this device needs to train {engines[engine].name}.</p>
             <div className="job-list">
               <DeviceReadinessPanel {...device} />
-              <ModelPreparation engine={engine} jobs={jobs} device={device} run={run} />
+              <ModelPreparation engine={engine} jobs={jobs} device={device} runtime={runtime} run={run} />
             </div>
             <button className="button button-primary setup-continue" disabled={device.checking} onClick={() => setStep(3)}>Continue <ArrowRight size={17} /></button>
           </>}
@@ -249,11 +259,17 @@ function Setup({ runtime, jobs, onCreate, onClose, run }: {
   </div>
 }
 
-function JobCard({ job, label, cancel, openVoice }: { job: Job; label: string; cancel: () => void; openVoice?: () => void }) {
+function JobCard({ job, label, cancel, openVoice, history, runtime }: {
+  job: Job; label: string; cancel: () => void; openVoice?: () => void; history?: Job[]; runtime?: Studio['runtime']
+}) {
   const [showLogs, setShowLogs] = useState(false)
   const logs = useRef<HTMLPreElement>(null)
   const active = isActive(job)
-  const value = job.progress === null ? null : Math.round(Math.max(0, Math.min(1, job.progress)) * 100)
+  const value = job.progress && Math.round(Math.max(0, Math.min(1, job.progress)) * 100)
+  const part = job.kind === 'synthesis' && /part (\d+) of (\d+)/i.exec(job.stage)
+  const stage = part ? `Building audio · Part ${part[1]} of ${part[2]}`
+    : job.kind === 'synthesis' && job.stage === 'Preparing runtime' ? 'Getting your voice ready'
+      : job.stage
 
   useEffect(() => {
     if (logs.current && active) logs.current.scrollTop = logs.current.scrollHeight
@@ -262,14 +278,15 @@ function JobCard({ job, label, cancel, openVoice }: { job: Job; label: string; c
   return <article className="card job">
     <div className="job-heading">
       <span className="section-icon"><Activity size={22} /></span>
-      <div><strong>{label}</strong><p>{job.stage}</p></div>
+      <div><strong>{label}</strong><p role={active ? 'status' : undefined}>{stage}</p></div>
       <span className={`pill state-${job.state}`}>{({ queued: 'Queued', running: 'Running', succeeded: 'Complete', failed: 'Failed', cancelled: 'Cancelled' })[job.state]}</span>
     </div>
-    {active && <div className="job-progress"><progress max={100} value={value ?? undefined} aria-label={job.stage} />{value !== null && <span>{value}%</span>}</div>}
+    {active && <div className="job-progress"><progress max={100} value={value || undefined} aria-label={stage} />{value && !part ? <span>{value}%</span> : null}</div>}
+    <JobTiming job={job} history={history} runtime={runtime} />
     {job.error && <p className="error" role="alert">{job.error}</p>}
     <div className="job-actions">
       {openVoice && <button className="button button-secondary" onClick={openVoice}>Open voice <ArrowRight size={16} /></button>}
-      {job.logs.length > 0 && <button className="button button-ghost" onClick={() => setShowLogs(!showLogs)} aria-expanded={showLogs}>{showLogs ? 'Hide logs' : 'View logs'} <ChevronDown size={15} /></button>}
+      {job.logs.length > 0 && <button className="button button-ghost" onClick={() => setShowLogs(!showLogs)} aria-expanded={showLogs}>Technical details <ChevronDown size={15} /></button>}
       {active && <button className="button button-ghost" onClick={cancel}>Cancel</button>}
     </div>
     {showLogs && <pre ref={logs} className="job-logs">{job.logs.join('\n')}</pre>}
@@ -610,16 +627,21 @@ export default function App() {
         {page === 'train' && project && engine && <>
           <div className="page-title"><h1>Training</h1><p>Build a reusable voice checkpoint for {project.name}.</p></div>
           <DeviceReadinessPanel {...device} />
-          <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} run={run} />
+          <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} runtime={state.runtime} run={run} />
           <section className="card train-card">
             <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{samples.length} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
             <p className="muted">Training prepares any missing model files. Your recordings and checkpoint stay on this device.</p>
             {samples.length < minimumClips || missingReference ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {samples.length < minimumClips ? minimumClips > 1 ? 'Add at least two training clips' : 'Add a training clip' : 'Add a 3 to 10 second take'}</button> :
-              <div className="train-actions"><label>Epochs <input className="field epochs" type="number" min={1} max={100} step={1} value={epochs ?? engine.epochs} onChange={event => setEpochs(Number(event.target.value))} /></label>
-                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button></div>}
+              <>
+                <TrainingOptions engine={project.engine} name={engine.name} defaultEpochs={engine.epochs}
+                  workload={{ epochs: epochs ?? engine.epochs, clips: samples.length, audioMs: recordedMs }}
+                  runtime={state.runtime} report={device.report} history={state.jobs} onChange={setEpochs} disabled={busy || trainingExists} />
+                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button>
+              </>}
           </section>
           <section className="job-list" aria-label="Training runs">
             {jobs.map(job => <JobCard key={job.id} job={job} label={`Training · ${dateLabel(job.createdAt)}`}
+              history={state.jobs} runtime={state.runtime}
               cancel={() => void run(() => window.maestro.cancelJob({ jobId: job.id }))}
               openVoice={job.modelId ? () => openVoice(job.modelId!) : undefined} />)}
           </section>

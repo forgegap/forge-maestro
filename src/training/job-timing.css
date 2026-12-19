@@ -1,0 +1,33 @@
+.job-timing {
+  color: var(--muted);
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+.job-timing dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.job-timing dl div { display: grid; gap: 2px; }
+.job-timing dt { font-size: 11px; }
+.job-timing dd { margin: 0; font-weight: 650; color: var(--ink); }
+.job-timing p { margin: 0; line-height: 1.45; }
+.training-options {
+  display: grid;
+  gap: 8px;
+  max-width: 52ch;
+}
+.training-epoch-input { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.training-epoch-input label { font-weight: 650; font-size: 13px; }
+.training-options p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.training-estimate {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  display: grid;
+  gap: 3px;
+}
+.training-estimate strong { font-size: 13px; }
