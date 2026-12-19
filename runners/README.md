@@ -2,6 +2,8 @@
 
 ForgeMaestro starts `runner.py prepare|train|synthesize|compose --request request.json` using uv. The runner provisions an isolated Python 3.12 environment and downloads the selected upstream source and model weights the first time they are needed. The app's data folder holds these caches and each job's voice files. The app can use an already populated cache offline. Recordings, training manifests and synthesized audio remain local.
 
+On Intel Macs, Qwen3-TTS uses the CPU. ForgeMaestro uses a checksum-pinned [Pixi](https://github.com/prefix-dev/pixi) download and conda-forge to prepare the compatible Torch environment inside its app data folder. The first setup downloads the Intel Python runtime and the Qwen model files. Training time depends on the processor and the recording length.
+
 The runner writes JSON Lines progress and terminal results to standard output alongside upstream logs. A training result includes a provider-specific model descriptor with absolute paths. Keep the descriptor and its files together in the model registry. A synthesis result points to a WAV in that synthesis job's folder.
 
 Preparation accepts `engine`, `dataDir` and `workDir`. It fetches the same runtime, trainer and base files training uses. It also prepares the English pronunciation data for GPT-SoVITS, the Vocos decoder for F5-TTS and the text and speech tokenizers for Sesame. It reports completion with `{"type":"result","prepared":true}`. You can prepare a model without providing any recordings or running training.

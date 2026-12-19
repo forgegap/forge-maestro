@@ -20,7 +20,7 @@ pnpm install --frozen-lockfile
 pnpm package:mac
 ```
 
-On Windows x64, run `pnpm package:win` in place of `pnpm package:mac` to build the per-user setup EXE and portable ZIP. The Mac command builds a DMG and ZIP. Both commands write to `release/` and bundle uv. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
+On an Intel Mac, use `pnpm package:mac:intel` to build a DMG and ZIP. On Windows x64, use `pnpm package:win` to build the per-user setup EXE and portable ZIP. The packages are written to `release/` and bundle uv. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
 
 The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional background sound check and non-WAV export can need separate first-use downloads.
 
@@ -29,7 +29,7 @@ The first model setup needs an internet connection to download its runtime and m
 1. Create a voice project and choose a model for personal or commercial use. In **Training**, run the device check and select **Prepare model** to download the required files.
 2. Open **Record** and choose **Quick clone**, **Balanced** or **Best quality**. Read the guided prompts or import audio with an exact transcript. Each imported clip can be up to 32 MB and 45 seconds, or 30 seconds for F5-TTS. You can play back or redo any take.
 3. Use **Long reads** to practice connected speech and pauses, or **Expressions** to record exclamations such as “Ahh” and “Whoa.” The separate **Listening test** keeps comparison takes out of training. [Voice quality guide](docs/voice-quality.md)
-4. Review your takes before training. **Check saved takes** flags issues such as clipping and background noise. **Check background sounds** downloads YAMNet on first use and runs locally after setup.
+4. Review your takes before training. **Check saved takes** flags issues such as clipping and background noise. On supported devices, **Check background sounds** downloads YAMNet on first use and runs locally after setup.
 5. In **Training**, choose the number of epochs and start training. An epoch is one pass through your training recordings. When your voice is ready, try it in **Voice library**.
 
 Train only on your own voice or on recordings you have permission to use.
@@ -63,7 +63,7 @@ Keep ForgeMaestro open while generating. The client can call `list_voices` to ch
 | F5-TTS v1 Base | [CC BY-NC 4.0](https://huggingface.co/SWivid/F5-TTS/tree/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base) | Personal projects only. English synthesis with reference delivery. |
 | Sesame CSM-1B | [Apache 2.0 base weights](https://huggingface.co/sesame/csm-1b) | English synthesis. Apple Silicon only, using MLX. |
 
-Qwen is a good starting point on Apple Silicon. Check the [runner notes](runners/README.md) for current verification and the licenses of companion files, including Sesame’s separately licensed text and audio tokenizers. Engine support varies by platform. Before using a voice commercially or redistributing model files, check the upstream terms and confirm you have the rights to the source recordings.
+The Intel Mac build uses Qwen on the CPU. It supports the basic **Check saved takes** tool for recording quality. Check the [runner notes](runners/README.md) for current verification and the licenses of companion files, including Sesame’s separately licensed text and audio tokenizers. Before using a voice commercially or redistributing model files, check the upstream terms and confirm you have the rights to the source recordings.
 
 ## Storage
 

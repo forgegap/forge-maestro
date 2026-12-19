@@ -5,7 +5,7 @@ import {
   Monitor, Moon, Plug, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
-import { availableEngines, engines } from './catalog'
+import { availableEngines, engines, isIntelMac } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
 import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
@@ -644,7 +644,8 @@ export default function App() {
           </div>
           {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
         </>}
-        {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry} onDone={() => go('overview')} />}
+        {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry}
+          canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} />}
         {page === 'train' && project && engine && <>
           <div className="page-title"><h1>Training</h1><p>Build a reusable voice checkpoint for {project.name}.</p></div>
           <DeviceReadinessPanel {...device} />

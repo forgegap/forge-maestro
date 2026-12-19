@@ -36,7 +36,9 @@ async function waitForJob(studio, jobId, predicate = (job) => !active.has(job.st
   assert.fail(`Timed out waiting for job ${jobId}: ${JSON.stringify(studio.getState().jobs)}`)
 }
 
-function fixture(t, createChild) {
+const fixtureRuntime = { platform: process.platform, arch: process.platform === 'darwin' ? 'arm64' : process.arch }
+
+function fixture(t, createChild, runtime = fixtureRuntime) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-test-'))
   const runner = path.join(directory, 'runner.py')
   fs.writeFileSync(runner, '')
@@ -45,7 +47,7 @@ function fixture(t, createChild) {
     directory,
     runner,
     resources: directory,
-    runtime: { platform: process.platform, arch: process.arch },
+    runtime,
     launch(_uv, args, spawnOptions) {
       assert.equal(spawnOptions.env.PYTHONDONTWRITEBYTECODE, '1')
       const request = JSON.parse(fs.readFileSync(args.at(-1), 'utf8'))
@@ -67,6 +69,14 @@ function fixture(t, createChild) {
 function save(studio, { id: projectId }, promptId, seconds = 1) {
   return studio.saveClip({ projectId, promptId, text: 'The first train leaves early.', style: 'neutral', wav: wav(seconds) })
 }
+
+test('rejects voice jobs for incompatible engines on Intel before setting up a runtime', (t) => {
+  const { studio, requests } = fixture(t, () => '', { platform: 'darwin', arch: 'x64' })
+  const project = studio.createProject({ name: 'Imported project', use: 'personal', engine: 'f5' })
+  assert.throws(() => studio.startPreparation({ engine: 'gpt-sovits' }), /Choose Qwen3-TTS/)
+  assert.throws(() => studio.startTraining({ projectId: project.id, epochs: 1 }), /Choose Qwen3-TTS/)
+  assert.deepEqual(requests, [])
+})
 
 test('validates catalog purpose and saves a PCM take with measured duration', (t) => {
   const { studio } = fixture(t, () => '')

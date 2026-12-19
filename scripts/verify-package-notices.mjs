@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { version, build: { productName } } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
@@ -11,10 +12,11 @@ const macOS = process.platform === 'darwin'
 if (!macOS && process.platform !== 'win32') {
   throw new Error('Run package notice verification on macOS or Windows.')
 }
-const args = process.argv.slice(2)
-const dmgOnly = macOS && args.length === 1 && args[0] === '--dmg-only'
-if (args.length && !dmgOnly) {
-  throw new Error('Usage: node scripts/verify-package-notices.mjs [--dmg-only on macOS]')
+const { values } = parseArgs({ options: { 'dmg-only': { type: 'boolean' }, arch: { type: 'string' } } })
+const dmgOnly = values['dmg-only'] ?? false
+const macArch = values.arch ?? process.arch
+if ((!macOS && (dmgOnly || values.arch)) || (macOS && !['arm64', 'x64'].includes(macArch))) {
+  throw new Error('Usage: node scripts/verify-package-notices.mjs [--arch arm64|x64] [--dmg-only] (options are macOS only)')
 }
 
 function run(command, args) {
@@ -52,7 +54,7 @@ try {
   await mkdir(unpacked)
   if (macOS) {
     const resources = join(`${productName}.app`, 'Contents', 'Resources')
-    const archive = `${productName}-${version}-mac-arm64`
+    const archive = `${productName}-${version}-mac-${macArch}`
     if (!dmgOnly) {
       run('ditto', ['-x', '-k', join(release, `${archive}.zip`), unpacked])
       await verify(join(unpacked, resources), join(unpacked, resources))

@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')
 const os = require('node:os')
+const { engineSupportIssue } = require('./device.cjs')
 
 const ACTIVE = new Set(['queued', 'running'])
 const CATALOG = new Set(['qwen', 'gpt-sovits', 'f5', 'csm'])
@@ -267,13 +268,6 @@ function terminate(child, force = false, platform = process.platform) {
   }
 }
 
-function engineAvailable(engine, runtime) {
-  if (engine === 'csm') {
-    return runtime.platform === 'darwin' && runtime.arch === 'arm64'
-  }
-  return runtime.platform === 'darwin' || runtime.platform === 'win32' || runtime.platform === 'linux'
-}
-
 class Studio extends EventEmitter {
   #state
   #active = null
@@ -509,9 +503,14 @@ class Studio extends EventEmitter {
     return this.#project(projectId).engine
   }
 
+  #requireEngine(engine) {
+    const issue = engineSupportIssue(engine, this.runtime)
+    if (issue) throw new Error(issue)
+  }
+
   startPreparation({ engine }) {
     if (!CATALOG.has(engine)) throw new Error('Choose a valid model.')
-    if (!engineAvailable(engine, this.runtime)) throw new Error('This model setup requires an Apple Silicon Mac.')
+    this.#requireEngine(engine)
     const { job, workDir } = this.#prepareJob(undefined, 'preparation')
     job.engine = engine
     job.stage = 'Checking local model files'
@@ -521,9 +520,7 @@ class Studio extends EventEmitter {
 
   startTraining({ projectId, epochs }) {
     const project = this.#project(projectId)
-    if (!engineAvailable(project.engine, this.runtime)) {
-      throw new Error('This trainer is available on Apple Silicon Macs.')
-    }
+    this.#requireEngine(project.engine)
     if (!Number.isInteger(epochs) || epochs < 1 || epochs > 1000) throw new Error('Choose between 1 and 1,000 epochs.')
     const clips = project.clips.filter(({ id }) => !/^T\d/i.test(id))
     if (clips.length === 0) throw new Error('Record a take outside the held-out listening test before training.')
@@ -554,7 +551,8 @@ class Studio extends EventEmitter {
   }
 
   listMcpVoices() {
-    return this.#state.models.map(({ id, name, engine, projectId, descriptor, effects }) => ({
+    const available = this.#state.models.filter(({ engine }) => !engineSupportIssue(engine, this.runtime))
+    return available.map(({ id, name, engine, projectId, descriptor, effects }) => ({
       id,
       name,
       engine,
@@ -581,6 +579,7 @@ class Studio extends EventEmitter {
 
   startSynthesis({ modelId, text, style, language, narration }, { source } = {}) {
     const model = this.#model(modelId)
+    this.#requireEngine(model.engine)
     const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
     const requestedStyle = style ? string(style, 'style', 120) : undefined
     const requestedLanguage = languageFor(model.engine, language)
@@ -613,6 +612,7 @@ class Studio extends EventEmitter {
     let firstModel
     const parts = turns.flatMap((turn) => {
       const model = this.#model(turn?.modelId)
+      this.#requireEngine(model.engine)
       firstModel ??= model
       const text = string(turn.text, 'speaker text', MAX_SCRIPT_CHARS)
       total += turn.text.length

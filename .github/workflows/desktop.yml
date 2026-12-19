@@ -19,6 +19,16 @@ jobs:
           - os: macos-15
             package: package:mac
             artifact: ForgeMaestro-macOS-arm64
+            mac-app-dir: release/mac-arm64
+            mac-cpu: arm64
+            files: |
+              release/*.dmg
+              release/*.zip
+          - os: macos-15-intel
+            package: package:mac:intel
+            artifact: ForgeMaestro-macOS-x64
+            mac-app-dir: release/mac
+            mac-cpu: x86_64
             files: |
               release/*.dmg
               release/*.zip
@@ -48,10 +58,24 @@ jobs:
       - run: node scripts/verify-package-notices.mjs
       - name: Smoke test packaged ForgeMaestro on macOS
         if: runner.os == 'macOS' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          MAC_APP_DIR: ${{ matrix.mac-app-dir }}
+          MAC_CPU: ${{ matrix.mac-cpu }}
         run: |
-          codesign --verify --deep --strict release/mac-arm64/ForgeMaestro.app
-          MAESTRO_SMOKE=1 release/mac-arm64/ForgeMaestro.app/Contents/MacOS/ForgeMaestro
-          node scripts/smoke-mcp.mjs release/mac-arm64/ForgeMaestro.app/Contents/MacOS/ForgeMaestro release/mac-arm64/ForgeMaestro.app/Contents/Resources
+          app="$MAC_APP_DIR/ForgeMaestro.app"
+          executable="$app/Contents/MacOS/ForgeMaestro"
+          resources="$app/Contents/Resources"
+          test "$(uname -m)" = "$MAC_CPU"
+          test "$(lipo -archs "$executable")" = "$MAC_CPU"
+          test "$(lipo -archs "$resources/bin/uv")" = "$MAC_CPU"
+          codesign --verify --deep --strict "$app"
+          "$resources/bin/uv" --version
+          MAESTRO_SMOKE=1 "$executable"
+          node scripts/smoke-mcp.mjs "$executable" "$resources"
+      - name: Train a sample voice on Intel macOS
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS' && runner.arch == 'X64'
+        timeout-minutes: 35
+        run: node scripts/smoke-intel-voice.mjs
       - name: Smoke test packaged ForgeMaestro on Windows
         if: runner.os == 'Windows'
         shell: pwsh

@@ -18,8 +18,18 @@ if [[ ! "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
   exit 1
 fi
 
+target_arch=${1:-arm64}
+case "$target_arch" in
+  arm64) mac_cpu=arm64 ;;
+  x64) mac_cpu=x86_64 ;;
+  *) echo 'Choose arm64 or x64.' >&2; exit 1 ;;
+esac
+if [[ "$(lipo -archs build/runtime/uv)" != "$mac_cpu" ]]; then
+  printf 'Stage uv for darwin-%s before signing.\n' "$target_arch" >&2
+  exit 1
+fi
 version=$(node -p "require('./package.json').version")
-dmg="release/ForgeMaestro-${version}-mac-arm64.dmg"
+dmg="release/ForgeMaestro-${version}-mac-${target_arch}.dmg"
 scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/maestro-sign.XXXXXX")
 mount_dir="$scratch/mount"
 mounted=0
@@ -67,7 +77,7 @@ cat > "$entitlements" <<'PLIST'
 </plist>
 PLIST
 
-pnpm exec electron-builder --mac dmg --arm64 --publish never \
+pnpm exec electron-builder --mac dmg "--$target_arch" --publish never \
   "-c.mac.identity=Mustro, Inc ($APPLE_TEAM_ID)" \
   -c.mac.forceCodeSigning=true \
   -c.mac.hardenedRuntime=true \
@@ -121,5 +131,6 @@ verify_publisher "$app"
 verify_publisher "$app/Contents/Resources/bin/uv"
 spctl --assess --type execute --verbose=4 "$app"
 MAESTRO_SMOKE=1 "$app/Contents/MacOS/ForgeMaestro"
+node scripts/smoke-mcp.mjs "$app/Contents/MacOS/ForgeMaestro" "$app/Contents/Resources"
 
 (cd release && shasum -a 256 "${dmg##*/}" > SHA256SUMS-mac)

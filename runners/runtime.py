@@ -15,6 +15,7 @@ from typing import Any
 import urllib.request
 import zipfile
 
+from intel_runtime import is_intel_mac, qwen_runtime_for
 from narration import narration_settings
 
 
@@ -163,11 +164,19 @@ def runtime_for(request: dict) -> Path:
     engine = request["engine"]
     if engine == "csm" and (sys.platform != "darwin" or platform.machine() != "arm64"):
         raise RuntimeError("Sesame CSM training and playback require an Apple Silicon Mac.")
+    intel_mac = is_intel_mac()
+    if intel_mac and engine != "qwen":
+        raise RuntimeError("Choose Qwen3-TTS for voice training and playback on Intel Macs.")
     cache, _ = roots(request)
     override = os.environ.get(f"MAESTRO_{env_key(request)}_PYTHON")
     if override:
         return Path(override)
     source = source_for(request)
+    if intel_mac:
+        uv = os.environ.get("MAESTRO_UV") or shutil.which("uv")
+        if not uv:
+            raise RuntimeError("Install uv or reopen ForgeMaestro with its bundled runtime enabled.")
+        return qwen_runtime_for(cache, uv, launch, progress)
     env = cache / "python312-v1"
     python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     marker = env / ".maestro-ready"
