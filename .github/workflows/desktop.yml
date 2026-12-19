@@ -41,10 +41,13 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm smoke
-      - run: pnpm ${{ matrix.package }}
+      - name: Build desktop packages
+        run: pnpm ${{ matrix.package }}
+        env:
+          CSC_FOR_PULL_REQUEST: ${{ runner.os == 'macOS' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
       - run: node scripts/verify-package-notices.mjs
       - name: Smoke test packaged ForgeMaestro on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           codesign --verify --deep --strict release/mac-arm64/ForgeMaestro.app
           MAESTRO_SMOKE=1 release/mac-arm64/ForgeMaestro.app/Contents/MacOS/ForgeMaestro
@@ -63,6 +66,7 @@ jobs:
           $app = Start-Process -FilePath (Join-Path $installDir 'ForgeMaestro.exe') -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit $app.ExitCode }
       - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.files }}
