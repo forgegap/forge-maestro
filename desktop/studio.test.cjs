@@ -47,6 +47,7 @@ function fixture(t, createChild) {
     resources: directory,
     runtime: { platform: process.platform, arch: process.arch },
     launch(_uv, args, spawnOptions) {
+      assert.equal(spawnOptions.env.PYTHONDONTWRITEBYTECODE, '1')
       const request = JSON.parse(fs.readFileSync(args.at(-1), 'utf8'))
       const command = args.at(-3)
       requests.push({ command, request })

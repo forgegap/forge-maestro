@@ -590,7 +590,13 @@ class Studio extends EventEmitter {
     let child
     try {
       if (!fs.existsSync(this.runner)) throw new Error('The trainer is missing from this installation.')
-      const env = { ...process.env, PYTHONUNBUFFERED: '1', HF_HUB_DISABLE_TELEMETRY: '1' }
+      const env = {
+        ...process.env,
+        PYTHONUNBUFFERED: '1',
+        // Workers and their children must keep the signed app resources read-only.
+        PYTHONDONTWRITEBYTECODE: '1',
+        HF_HUB_DISABLE_TELEMETRY: '1',
+      }
       if (path.isAbsolute(this.uv)) {
         env.MAESTRO_UV = this.uv
         env.PATH = [path.dirname(this.uv), env.PATH].filter(Boolean).join(path.delimiter)
