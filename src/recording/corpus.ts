@@ -28,6 +28,42 @@ export const referencePrompts: Prompt[] = [
   { id: "R024", text: "Come a little closer. I want to tell you one more thing.", style: "Quiet and confidential" },
 ];
 
+export const expressionPrompts: Prompt[] = [
+  {
+    id: "Z001", text: "Ahh, that's where I left it.", style: "Reflective",
+    direction: "Stretch the first sound gently, then say the rest as if you just remembered.",
+  },
+  {
+    id: "Z002", text: "Bam! The lights came right back on.", style: "Upbeat",
+    direction: "Give “Bam” a quick, crisp start at a comfortable volume. Keep the whole line in one take.",
+  },
+  {
+    id: "Z003", text: "Wow! You made that yourself?", style: "Surprised",
+    direction: "Give “Wow” a quick lift and let your voice rise again on the question.",
+  },
+  {
+    id: "Z004", text: "Whoa, I didn't see that coming.", style: "Surprised",
+    direction: "Let “Whoa” rise and settle, then return to your usual speaking pace.",
+  },
+  {
+    id: "Z005", text: "Wowwwww, look at the sky tonight.", style: "Amused",
+    direction: "Draw out the vowel in “Wowwwww” for about a second, then carry straight into the sentence.",
+  },
+  {
+    id: "Z006", text: "Yep! That's the one I meant.", style: "Upbeat",
+    direction: "Give the first word a clean, quick finish. Keep the rest conversational.",
+  },
+  {
+    id: "Z007", text: "Phew, I thought we'd missed it.", style: "Reassuring",
+    direction: "Let the relief come through in the first word, then ease into the rest of the line.",
+  },
+  {
+    id: "Z008", text: "", style: "Expressive",
+    cue: "Write an expression you use and the words you’ll say after it.",
+    direction: "Read exactly what you entered. Add a few words after a short expression so it records in context.",
+  },
+];
+
 export const trainingPrompts: Prompt[] = [
   { id: "N001", text: "Could you leave the blue folder on my desk when you get back?", style: "Neutral" },
   { id: "N002", text: "I left the window open a crack so the room wouldn't get too warm.", style: "Neutral" },
@@ -243,4 +279,4 @@ export const evaluationPrompts: Prompt[] = [
   { id: "T024", text: "", style: "Neutral", cue: "Write an unseen sentence that combines a code, a number and a technical term you use." },
 ];
 
-export const recordingPrompts = [...trainingPrompts, ...referencePrompts];
+export const recordingPrompts = [...trainingPrompts, ...referencePrompts, ...expressionPrompts];

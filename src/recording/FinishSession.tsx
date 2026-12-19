@@ -6,7 +6,7 @@ export type ReviewClip = {
   id: string;
   text: string;
   style: string;
-  section: "training" | "reference" | "import";
+  section: "training" | "reference" | "expression" | "import";
   durationMs?: number;
   quality?: { score: number; flags: { label: string; atMs?: number }[] };
   soundFlags?: { label: string; atMs?: number }[];
@@ -40,6 +40,7 @@ const sections = [
   { id: "all", label: "All lines" },
   { id: "training", label: "Training" },
   { id: "reference", label: "References" },
+  { id: "expression", label: "Expressions" },
   { id: "import", label: "Imports" },
 ] as const;
 type Section = (typeof sections)[number]["id"];
@@ -62,7 +63,8 @@ function ReviewTake({
   const id = useId();
   const qualityFlags = clip.quality?.flags ?? [];
   const flags = [...qualityFlags, ...(clip.soundFlags ?? [])];
-  const label = clip.section === "import" ? "Imported take" : clip.style;
+  const label = clip.section === "import" ? "Imported take"
+    : clip.section === "expression" ? `Expression · ${clip.style}` : clip.style;
   const openText = clip.section === "import" ? "Open imports" : saved ? "Re-record" : "Open line";
 
   return (

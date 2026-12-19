@@ -10,10 +10,10 @@ import { FinishSession, type ReviewClip } from "./FinishSession";
 import { useTakeReview } from "./take-review";
 import { RecordingProgress } from "./RecordingProgress";
 import { AUDIO_FILE_ACCEPT, importAudio, openMicrophone, SpeechCapture, type Take } from "./capture";
-import { promptsForLevel, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
+import { expressionPrompts, promptsForLevel, recordingPrompts, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
 import "./recording.css";
 
-type Section = "training" | "reference";
+type Section = "training" | "reference" | "expression";
 type Source = "record" | "import";
 type View = "capture" | "finish" | "review";
 type Phase = "idle" | "connecting" | "listening" | "saving";
@@ -56,7 +56,11 @@ function formatDuration(milliseconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function RecordingSession({ project, onDone }: { project: Project; onDone: () => void }) {
+export default function RecordingSession({ project, onDone, initialSection = "training" }: {
+  project: Project;
+  onDone: () => void;
+  initialSection?: "training" | "expression";
+}) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
   const [source, setSource] = useState<Source>("record");
@@ -70,11 +74,10 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const [settingLevel, setSettingLevel] = useState(false);
   const plannedLines = promptsForLevel(level);
   const trainingQueue = extraLine && !plannedLines.some(line => line.id === extraLine.id) ? [...plannedLines, extraLine] : plannedLines;
-  const queues = { training: trainingQueue, reference: referencePrompts };
+  const queues = { training: trainingQueue, reference: referencePrompts, expression: expressionPrompts };
   const queuesRef = useRef(queues);
-  const firstMissing = trainingQueue.findIndex((prompt) => !clips[prompt.id]);
-  const [section, setSection] = useState<Section>("training");
-  const [index, setIndex] = useState(Math.max(0, firstMissing));
+  const [section, setSection] = useState<Section>(initialSection);
+  const [index, setIndex] = useState(() => Math.max(0, queues[initialSection].findIndex(prompt => !clips[prompt.id])));
   const position = useRef({ section, index });
   const [phase, setPhase] = useState<Phase>("idle");
   const [auto, setAuto] = useState(true);
@@ -84,7 +87,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const [recorded, setRecorded] = useState({ hasSpeech: false, seconds: 0 });
   const [playingClip, setPlayingClip] = useState<string | null>(null);
   const [customText, setCustomText] = useState<Record<string, string>>(
-    () => Object.fromEntries(trainingPrompts.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
+    () => Object.fromEntries(recordingPrompts.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
   );
   const customTextRef = useRef(customText);
   const meter = useRef<HTMLDivElement>(null);
@@ -106,7 +109,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
   const text = (prompt.cue ? customText[prompt.id] : prompt.text) ?? "";
   const current = clips[prompt.id];
   const canAdvance = index < queue.length - 1;
-  const script = section === "training" ? plannedLines : referencePrompts;
+  const script = section === "training" ? plannedLines : queue;
   const recordedCount = script.filter(item => clips[item.id]).length;
   const guide = engines[project.engine].recording;
   const samples = Object.values(clips).filter(clip => !/^T\d/i.test(clip.id));
@@ -439,6 +442,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
 
   function openReviewLine(id: string) {
     const ref = referencePrompts.findIndex(line => line.id === id);
+    const expression = expressionPrompts.findIndex(line => line.id === id);
     const line = trainingPrompts.find(prompt => prompt.id === id);
     if (id.startsWith("I-") && clipsRef.current[id]) {
       returnToCapture();
@@ -446,11 +450,13 @@ export default function RecordingSession({ project, onDone }: { project: Project
       setView("capture");
       return;
     }
-    if (ref < 0 && !line) return;
+    if (ref < 0 && expression < 0 && !line) return;
     returnToCapture();
     setSource("record");
     if (ref >= 0) {
       jump("reference", ref);
+    } else if (expression >= 0) {
+      jump("expression", expression);
     } else if (line) {
       const plannedAt = plannedLines.findIndex(prompt => prompt.id === id);
       const extra = plannedAt >= 0 ? null : line;
@@ -469,9 +475,13 @@ export default function RecordingSession({ project, onDone }: { project: Project
         style: line.style, section: "training" as const, durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
     const references = referencePrompts.map(line => ({ ...line, section: "reference" as const,
       durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+    const expressions = expressionPrompts.map(line => ({
+      id: line.id, text: clips[line.id]?.text || customText[line.id] || line.text || line.cue || "",
+      style: line.style, section: "expression" as const, durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id),
+    }));
     const imports = samples.filter(clip => clip.id.startsWith("I-"))
       .map(clip => ({ ...clip, section: "import" as const, ...takeReview.get(clip.id) }));
-    return [...training, ...references, ...imports];
+    return [...training, ...references, ...expressions, ...imports];
   }
 
   const phaseText =
@@ -645,10 +655,12 @@ export default function RecordingSession({ project, onDone }: { project: Project
           <header className="rec-queue-header">
             <div><AudioLines size={19} aria-hidden="true" /><h2>Recording script</h2></div>
           </header>
-          <div className="rec-sections" aria-label="Script sections">
+          <div className="rec-sections" role="group" aria-label="Script sections">
             <button type="button" aria-pressed={section === "training"} onClick={() => jump("training")} disabled={disabled}>Training</button>
             <button type="button" aria-pressed={section === "reference"} onClick={() => jump("reference")} disabled={disabled}>References</button>
+            <button type="button" aria-pressed={section === "expression"} onClick={() => jump("expression")} disabled={disabled}>Expressions</button>
           </div>
+          {section === "expression" && <p className="rec-expression-note">Optional takes for exclamations and expressive delivery. Saved takes count as training audio.</p>}
           <div className="rec-progress">
             <progress value={recordedCount} max={script.length} aria-label="Recorded lines" />
             <span>{recordedCount} of {script.length} lines saved</span>
@@ -667,7 +679,7 @@ export default function RecordingSession({ project, onDone }: { project: Project
                   <span className="rec-row-check">
                     {clips[item.id] ? <Check size={15} aria-label="Saved" /> : <Circle size={13} aria-hidden="true" />}
                   </span>
-                  <span><strong>{item.id}</strong><span>{clips[item.id]?.text ?? (item.text || "Your own sentence")}</span></span>
+                  <span><strong>{item.id}</strong><span>{clips[item.id]?.text ?? (item.text || (section === "expression" ? "Your own expression" : "Your own sentence"))}</span></span>
                 </button>
               </li>
             ))}
