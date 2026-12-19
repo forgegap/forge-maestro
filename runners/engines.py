@@ -13,6 +13,7 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 
+from intel_runtime import is_intel_mac
 from runtime import assets_complete, env_key, hf_snapshot, launch, progress, roots, safe_speaker, source_for
 from speech import write_script
 
@@ -182,9 +183,10 @@ def qwen_train(request):
         step = re.search(r"epoch \d+ step (\d+)/(\d+)", line)
         if step and int(step[2]):
             progress("Training your Qwen voice", min(0.94, 0.25 + 0.69 * int(step[1]) / int(step[2])))
+    command = [sys.executable, TORCH_JOB, "--cpu", trainer] if is_intel_mac() else [sys.executable, trainer]
     # Keep the strongest known configuration portable across the supported Torch devices.
     launch([
-        sys.executable, trainer, "--init_model_path", base, "--train_jsonl", prepared,
+        *command, "--init_model_path", base, "--train_jsonl", prepared,
         "--output_dir", output, "--speaker_name", speaker, "--epochs", request["epochs"],
         "--save_epochs", request["epochs"], "--batch_size", 1, "--grad_accum", 1, "--freeze_layers", 20,
     ], cwd=trainer.parent, log_progress=report)

@@ -8,6 +8,15 @@ import sys
 def main():
     from torch.utils import data
 
+    if sys.argv[1] == "--cpu":
+        import torch
+
+        # This switch affects only the isolated trainer process. The upstream
+        # trainer otherwise selects Metal on Macs where Torch reports it.
+        torch.backends.mps.is_available = lambda: False
+        torch.cuda.is_available = lambda: False
+        del sys.argv[1]
+
     class LocalDataLoader(data.DataLoader):
         def __init__(self, *args, **kwargs):
             # A voice dataset streams small WAV files. Loading inline also avoids
