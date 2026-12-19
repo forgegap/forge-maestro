@@ -1,0 +1,179 @@
+@property --rec-saved-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --rec-total-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.rec-sample-progress {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  padding: 17px 12px 15px;
+  border: 1px solid var(--rule);
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 50% 43%, var(--accent-soft) 0%, var(--surface) 72%);
+  text-align: center;
+}
+
+.rec-sample-progress h2 {
+  margin: 0;
+  font: 750 17px var(--display);
+  letter-spacing: -.023em;
+}
+
+.rec-sample-orb {
+  display: grid;
+  isolation: isolate;
+  position: relative;
+  width: 128px;
+  max-width: 88%;
+  aspect-ratio: 1;
+  place-items: center;
+  margin: 8px 0 5px;
+  transition: --rec-saved-angle 260ms var(--ease), --rec-total-angle 260ms var(--ease);
+}
+
+.rec-sample-orbit,
+.rec-sample-arc,
+.rec-sample-marker {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.rec-sample-orbit {
+  inset: 0;
+  background: repeating-conic-gradient(var(--rule) 0deg 2deg, transparent 2deg 12deg);
+  mask-image: radial-gradient(farthest-side, transparent 97%, black 98%);
+}
+
+.rec-sample-arc {
+  --rec-live-color: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  inset: 6px;
+  background: conic-gradient(
+    var(--accent) 0deg var(--rec-saved-angle),
+    var(--rec-live-color) var(--rec-saved-angle) var(--rec-total-angle),
+    color-mix(in srgb, var(--accent) 15%, var(--surface-raised)) var(--rec-total-angle) 360deg
+  );
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 2px));
+  --rec-saved-angle: inherit;
+  --rec-total-angle: inherit;
+}
+
+.rec-sample-marker {
+  inset: 6px;
+  --rec-total-angle: inherit;
+  transform: rotate(var(--rec-total-angle));
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+
+.rec-sample-orb[data-progress="true"] .rec-sample-marker { opacity: 1; }
+
+.rec-sample-marker::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  outline: 1px solid var(--surface);
+}
+
+.rec-sample-core {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 71%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #fff;
+  background:
+    radial-gradient(ellipse 88% 74% at 31% 12%, #e5d9ff 0%, #a29af1 30%, transparent 83%),
+    radial-gradient(ellipse 82% 88% at 84% 76%, #7475e9 2%, #4a49be 47%, #24235e 98%);
+  box-shadow: inset 0 0 0 1px #fff5, inset 0 -12px 18px #24235e49, 0 9px 20px #4a49be2f;
+  transform: scale(var(--rec-core-scale));
+  transition: transform 380ms var(--ease);
+}
+
+.rec-sample-core::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -13px;
+  border-radius: 50%;
+  background: radial-gradient(var(--accent) 15%, transparent 70%);
+  opacity: var(--rec-halo-strength);
+  transition: opacity 300ms var(--ease);
+}
+
+.rec-sample-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.rec-sample-light::before {
+  content: "";
+  position: absolute;
+  inset: 15% -38% -50% 20%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #b8a7ff88, transparent 70%);
+  opacity: .35;
+}
+
+.rec-sample-orb[data-recording="true"] .rec-sample-light::before {
+  animation: rec-sample-glow 4s ease-in-out infinite alternate;
+}
+
+@keyframes rec-sample-glow {
+  to { opacity: .9; transform: translate(-22%, -17%) scale(1.13); }
+}
+
+.rec-sample-core svg {
+  z-index: 1;
+  filter: drop-shadow(0 1px 3px #28246d);
+}
+
+.rec-sample-time {
+  margin: 0;
+  color: var(--ink);
+  font: 760 22px var(--display);
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-sample-time span {
+  margin-inline-start: 2px;
+  color: var(--muted);
+  font: 550 11px var(--font);
+  letter-spacing: normal;
+}
+
+.rec-sample-details,
+.rec-sample-live {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.rec-sample-live { color: var(--accent-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-sample-orb, .rec-sample-orb * { transition: none; }
+  .rec-sample-orb *::before, .rec-sample-orb *::after { animation: none !important; transition: none; }
+}
+
+@media (forced-colors: active) {
+  .rec-sample-core { border: 2px solid CanvasText; }
+  .rec-sample-core svg { color: CanvasText; }
+}
