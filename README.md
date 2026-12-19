@@ -17,7 +17,7 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 
 ## Record and train
 
-1. Choose personal or commercial use and select a base model. Review the device check, then name the voice project.
+1. Choose personal or commercial use and compare the model cards. The cards estimate model setup and the time to a first test voice after recording. In the device check, choose **Prepare model** to download the runtime and model files while you record. Then name the voice project.
 2. In Record, choose a prompt and allow microphone access. Hands-free mode waits for speech followed by silence, saves the take and advances. You can advance manually, pause, return to a previous take, play it back or replace it. The recording corpus includes delivery cues and a separate held-out playback set.
 3. Open Training. The app checks platform support, local storage, RAM, the compute device and the runtime launcher. Resolve any blockers and start a run. The app downloads the pinned releases, prepares recordings and shows progress. A failed or interrupted run retains its log and your original takes.
 4. Open Voice library and select a checkpoint. Use the same audition sample across checkpoints to compare how they sound.
@@ -26,7 +26,7 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 | --- | --- | --- |
 | Qwen3-TTS 0.6B Base | Apache 2.0 | Apple Silicon MPS, NVIDIA CUDA or CPU fallback |
 | GPT-SoVITS v2Pro | MIT-tagged weights | CPU on Mac, NVIDIA CUDA or CPU on Windows |
-| F5-TTS v1 Base | CC BY-NC 4.0 base weights | Personal projects only. CPU or NVIDIA CUDA |
+| F5-TTS v1 Base | CC BY-NC 4.0 base weights | Personal projects only. CPU in ForgeMaestro |
 | Sesame CSM-1B | Apache 2.0 base | Apple Silicon only, using MLX |
 
 Start with Qwen on Apple Silicon. Record clean speech and compare the same held-out lines across candidate checkpoints before committing to one. See [runner notes](runners/README.md) for the pinned sources, device choices and verification status.
