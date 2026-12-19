@@ -11,14 +11,20 @@ const releases = {
     sha256: '7578c6087c5cd76981732b1f5d126248101faebdf81016ba780a65ce03653cdf',
     executable: 'uv',
   },
+  'darwin-x64': {
+    archive: 'uv-x86_64-apple-darwin.tar.gz',
+    sha256: '8e026ec796a2760c33c832298b0910bf07fb369d00cc075761c321923ac37522',
+    executable: 'uv',
+  },
   'win32-x64': {
     archive: 'uv-x86_64-pc-windows-msvc.zip',
     sha256: 'af9573a2e36f7020b18ec5fdde20117aae74bbad3f4acb3dc3fc03319f1aa083',
     executable: 'uv.exe',
   },
 }
-const target = releases[process.argv[2]]
-if (!target) throw new Error('Choose darwin-arm64 or win32-x64.')
+const targetName = process.argv[2]
+if (!Object.hasOwn(releases, targetName)) throw new Error('Choose darwin-arm64, darwin-x64 or win32-x64.')
+const target = releases[targetName]
 
 function download(url, output, seconds) {
   execFileSync(process.platform === 'win32' ? 'curl.exe' : 'curl', [
@@ -46,7 +52,7 @@ try {
   for (const license of ['LICENSE-APACHE', 'LICENSE-MIT']) {
     download(`https://raw.githubusercontent.com/astral-sh/uv/${version}/${license}`, join(output, `uv-${license}.txt`), 30)
   }
-  console.log(`Staged uv ${version} for ${process.argv[2]}`)
+  console.log(`Staged uv ${version} for ${targetName}`)
 } finally {
   await rm(scratch, { recursive: true, force: true })
 }

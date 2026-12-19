@@ -1,6 +1,6 @@
 # macOS release signing
 
-ForgeMaestro distributes an Apple silicon DMG signed by the Mustro, Inc Apple Developer team. Desktop CI continues to build Windows packages and test development installs.
+ForgeMaestro builds separate Apple silicon (arm64) and Intel (x64) DMGs. Use the Mustro, Inc Apple Developer team to sign each image. Desktop CI also builds Windows packages.
 
 ## Configure the Mustro team
 
@@ -22,10 +22,18 @@ ForgeMaestro distributes an Apple silicon DMG signed by the Mustro, Inc Apple De
 
 ## Sign on a Mac with the installed identity
 
-The same signing script can use the Developer ID identity in the Mac’s Keychain and a notarization profile stored by `xcrun notarytool store-credentials`. This path keeps the signing private key on the Mac. Run `pnpm build` and `node scripts/stage-uv.mjs darwin-arm64` from the release checkout, then run the signing script with `APPLE_TEAM_ID` and `APPLE_NOTARY_PROFILE` set. Finish with `node scripts/verify-package-notices.mjs --dmg-only`. [Apple’s notarization credentials workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+The signing script can use the Developer ID identity in the Mac’s Keychain and a notarization profile stored by `xcrun notarytool store-credentials`. Run `pnpm build` from the release checkout. For each target, set `arch` to `arm64` or `x64`, then run these commands with `APPLE_TEAM_ID` and `APPLE_NOTARY_PROFILE` set.
+
+```sh
+node scripts/stage-uv.mjs "darwin-$arch"
+bash scripts/sign-macos-release.sh "$arch"
+node scripts/verify-package-notices.mjs --dmg-only --arch "$arch"
+```
+
+Build one architecture at a time because staging replaces the bundled copy of uv. Use an Intel Mac or Rosetta when running the x64 smoke tests locally. [Apple’s notarization credentials workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
 
 ## Build and verify
 
-Run **Sign macOS release** from `main` after the desktop checks pass for the release commit. The job signs the app and image, submits the final image for notarization, staples the ticket and verifies the exact disk image plus its mounted app and bundled `uv`. It launches the mounted app in smoke-test mode and confirms the bundled notices before uploading `ForgeMaestro-macOS-arm64-signed`.
+Run **Sign macOS release** from `main` after the desktop checks pass for the release commit. Each job signs the app and image, submits the final image for notarization, staples the ticket and verifies the exact disk image plus its mounted app and bundled `uv`. It checks app launch, MCP and notices on a runner with the corresponding architecture before uploading a signed artifact.
 
-Test the downloaded DMG on a clean Mac, including microphone capture and first-run runtime setup. Compare the uploaded DMG to the job’s checksum and keep `ForgeMaestro-mac-arm64.dmg` as the stable GitHub release asset name. Use Windows assets from Desktop builds for the same commit to keep the download links current. Generate a fresh release checksum manifest after naming the assets. [Apple’s distribution test guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution?changes=_3)
+Test each candidate on a clean Mac of the intended architecture, including microphone capture and first-run voice runtime setup. Compare each uploaded DMG to its job’s checksum. Use `ForgeMaestro-mac-arm64.dmg` for Apple silicon and `ForgeMaestro-mac-x64.dmg` for Intel. Use Windows assets from Desktop builds for the same commit and generate a fresh checksum manifest after naming the assets. [Apple’s distribution test guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution?changes=_3)

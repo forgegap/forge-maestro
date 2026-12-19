@@ -9,7 +9,15 @@ permissions:
 jobs:
   sign-mac:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     environment: macos-signing
     steps:
@@ -23,21 +31,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: node scripts/stage-uv.mjs darwin-arm64
-      - name: Sign and notarize the Apple silicon DMG
-        run: bash scripts/sign-macos-release.sh
+      - run: node scripts/stage-uv.mjs "darwin-$MAC_ARCH"
         env:
+          MAC_ARCH: ${{ matrix.arch }}
+      - name: Sign and notarize the macOS DMG
+        run: bash scripts/sign-macos-release.sh "$MAC_ARCH"
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
           CSC_LINK: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
-      - run: node scripts/verify-package-notices.mjs --dmg-only
+      - run: node scripts/verify-package-notices.mjs --dmg-only --arch "$MAC_ARCH"
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
       - uses: actions/upload-artifact@v6
         with:
-          name: ForgeMaestro-macOS-arm64-signed
+          name: ForgeMaestro-macOS-${{ matrix.arch }}-signed
           path: |
-            release/ForgeMaestro-*-mac-arm64.dmg
+            release/ForgeMaestro-*-mac-${{ matrix.arch }}.dmg
             release/SHA256SUMS-mac
           if-no-files-found: error
