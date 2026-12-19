@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { AudioLines, Check, ChevronDown, Volume2 } from 'lucide-react'
 import { engines } from '../catalog'
-import { MAX_SCRIPT_CHARS, type DialogueTurn, type Model } from '../contracts'
+import { MAX_SCRIPT_CHARS, type DialogueTurn, type Model, type NarrationSettings } from '../contracts'
+import { NarrationControls } from '../voice/NarrationControls'
 import { getScriptCueIssues } from '../voice/ScriptCues'
 import { VoiceLanguageField } from '../voice/VoiceLanguageField'
 import './home-voice-note.css'
@@ -33,6 +34,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
   const form = useRef<HTMLFormElement>(null)
   const [note, setNote] = useState(loadDraft)
   const [language, setLanguage] = useState<{ modelId: string; value: string }>()
+  const [narration, setNarration] = useState<NarrationSettings>()
   const [posting, setPosting] = useState(false)
   const [error, setError] = useState('')
   const selected = models.find(model => model.id === selectedModelId) ?? models[0]
@@ -56,6 +58,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
       await onGenerate({
         modelId: selected.id,
         text: note.trim(),
+        ...(narration ? { narration } : {}),
         ...(selected.engine === 'qwen' && language?.modelId === selected.id ? { language: language.value } : {}),
       })
     } catch (cause) {
@@ -97,6 +100,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
       />
       {cues.length > 0 && <p id={noteId + '-cue-error'} className="error" role="status">[{cues[0].tag}] {cues[0].issue}</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      <NarrationControls value={narration} onChange={setNarration} disabled={posting || busy || disabled} />
       <div className="home-note-footer">
         {selected.engine === 'qwen' && <div className="home-note-language">
           <VoiceLanguageField

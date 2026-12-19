@@ -7,7 +7,7 @@ import {
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { availableEngines, engines } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
-import type { AudioFormat, DialogueTurn, Engine, Job, Model, Studio, Use, VoiceLabel } from './contracts'
+import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
 import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
@@ -18,6 +18,7 @@ import { SelectField } from './ui/SelectField'
 import { AuditionScenarios } from './voice/AuditionScenarios'
 import { DialogueEditor } from './voice/DialogueEditor'
 import { GenerationActivity, generationStatusText } from './voice/GenerationActivity'
+import { NarrationControls } from './voice/NarrationControls'
 import { VoiceLanguageField } from './voice/VoiceLanguageField'
 import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
@@ -342,6 +343,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   const [text, setText] = useState(() => localStorage.getItem('maestro-script-draft') ?? '')
   const [style, setStyle] = useState('')
   const [language, setLanguage] = useState('english')
+  const [narration, setNarration] = useState<NarrationSettings>()
   const [scriptError, setScriptError] = useState('')
   const scriptInput = useRef<HTMLInputElement>(null)
   const scriptTextarea = useRef<HTMLTextAreaElement>(null)
@@ -354,6 +356,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   async function speak(script: string, outputLanguage = language) {
     await run(() => window.maestro.startSynthesis({
       modelId: selected.id, text: script, language: outputLanguage, ...(style ? { style } : {}),
+      ...(narration ? { narration } : {}),
     }))
   }
 
@@ -425,6 +428,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
           {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
         </SelectField>
       </label>}
+      <NarrationControls value={narration} onChange={setNarration} disabled={busy} hasReference={styles.length > 0} />
       <div className="player-actions">
         <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
         <button className="button button-ghost" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={17} /> Model files</button>
