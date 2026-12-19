@@ -349,7 +349,7 @@ def gpt_train(request):
     s1_config = work / "semantic.yaml"
     s1_config.write_text(yaml.safe_dump(s1), encoding="utf-8")
     progress("Training speech token model", 0.67)
-    launch([sys.executable, "GPT_SoVITS/s1_train.py", "--config_file", s1_config], cwd=source, env=env)
+    launch([sys.executable, TORCH_JOB, "GPT_SoVITS/s1_train.py", "--config_file", s1_config], cwd=source, env=env)
     acoustic_files = list(acoustic.glob("*.pth"))
     semantic_files = list(semantic.glob("*.ckpt"))
     if not acoustic_files or not semantic_files:
@@ -494,7 +494,7 @@ def csm_train(request):
         sys.executable, "-c", "from csm_mlx.cli.application import app; app()",
         "finetune", "lora", "sft", "--data-path", manifest, "--output-dir", staging,
         "--pretrained-path", base / "ckpt.safetensors", "--batch-size", 1, "--epochs", request["epochs"],
-        "--only-save-trainable-params",
+        "--only-save-adapter",
     ], log_progress=epoch_reporter(
         "Training your Sesame voice", 0.15, 0.94, request["epochs"],
         r"Epoch (?P<epoch>\d+)/\d+:\s*(?P<percent>\d+)%",
