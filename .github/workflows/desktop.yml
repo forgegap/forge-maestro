@@ -25,7 +25,9 @@ jobs:
           - os: windows-latest
             package: package:win
             artifact: ForgeMaestro-Windows-x64
-            files: release/*.zip
+            files: |
+              release/*.exe
+              release/*.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -50,7 +52,15 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           $env:MAESTRO_SMOKE = '1'
-          $app = Start-Process -FilePath 'release/win-unpacked/ForgeMaestro.exe' -PassThru -Wait
+          $installer = @(Get-ChildItem release -Filter '*.exe' -File)
+          if ($installer.Count -ne 1) { throw 'Expected one Windows installer.' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'ForgeMaestro-install-smoke'
+          $install = Start-Process -FilePath $installer[0].FullName -ArgumentList '/S', "/D=$installDir" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { exit $install.ExitCode }
+          foreach ($notice in 'LICENSE', 'THIRD_PARTY_NOTICES.md') {
+            if (!(Test-Path (Join-Path $installDir "resources/$notice"))) { throw "Missing packaged $notice" }
+          }
+          $app = Start-Process -FilePath (Join-Path $installDir 'ForgeMaestro.exe') -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit $app.ExitCode }
       - uses: actions/upload-artifact@v6
         with:
