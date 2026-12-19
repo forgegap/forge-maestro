@@ -31,6 +31,10 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 
 Start with Qwen on Apple Silicon. Record clean speech and compare the same held-out lines across candidate checkpoints before committing to one. See [runner notes](runners/README.md) for the pinned sources, device choices and verification status.
 
+## License
+
+Forge Maestro’s first-party code is available under the [Apache License 2.0](LICENSE) for personal and commercial use. The [third-party notices](THIRD_PARTY_NOTICES.md) cover components shipped with the app and point to terms for downloads. Models, weights and tokenizers retain their upstream terms. Qwen is the recommended starting point for commercial projects. [F5-TTS v1 Base’s pretrained weights](https://huggingface.co/SWivid/F5-TTS) are limited to noncommercial use.
+
 ## Storage and checks
 
 Recordings and outputs are stored under the Electron app data directory, in `studio`. On macOS this is under `~/Library/Application Support/MaestroAI` or the matching development app directory. On Windows it is under `%APPDATA%\MaestroAI` or the matching development app directory. Open **Model files** in the library to locate a checkpoint. Back up its complete folder and retain the model’s license.

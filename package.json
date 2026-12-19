@@ -1,9 +1,10 @@
 {
   "name": "forge-maestro",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A local voice recording and model training studio",
   "author": "ForgeGap",
+  "license": "Apache-2.0",
   "main": "desktop/main.cjs",
   "packageManager": "pnpm@10.30.0",
   "engines": {
@@ -46,6 +47,16 @@
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": ".",
+        "to": ".",
+        "filter": ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+      },
+      {
+        "from": "public/fonts",
+        "to": "licenses",
+        "filter": ["OFL-inter.txt", "OFL-bricolage-grotesque.txt"]
+      },
       {
         "from": "runners",
         "to": "runners",

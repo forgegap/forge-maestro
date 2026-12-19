@@ -40,6 +40,7 @@ jobs:
       - run: pnpm build
       - run: pnpm smoke
       - run: pnpm ${{ matrix.package }}
+      - run: node scripts/verify-package-notices.mjs
       - name: Smoke test packaged MaestroAI on macOS
         if: runner.os == 'macOS'
         run: |
