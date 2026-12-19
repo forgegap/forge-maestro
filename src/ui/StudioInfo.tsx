@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react'
 import {
   Activity, AudioLines, CheckCheck, FileAudio, Headphones, Info,
-  Library, ListMusic, Mic, ShieldCheck, Tag, X,
+  Library, ListMusic, Mic, Plug, ShieldCheck, Tag, X,
 } from 'lucide-react'
 import './studio-ui.css'
 
@@ -101,6 +101,14 @@ const topics = {
     summary: 'Choose a sample to load its text into the script. Generate it to hear how your trained voice handles that kind of reading.',
     detailLabel: 'What to listen for',
     detail: 'Check pacing, clarity and names. Try the same sample with another voice or saved delivery to compare.',
+  },
+  integrations: {
+    label: 'local MCP integrations',
+    title: 'Connect a coding assistant',
+    icon: Plug,
+    summary: 'Enable local MCP access, then install ForgeMaestro in your client or copy its setup. Keep ForgeMaestro open while the client uses your trained voices.',
+    detailLabel: 'Control access',
+    detail: 'Turn off local MCP access to stop new requests from connected clients. You can turn access back on when you want to use your voices again.',
   },
   dialogue: {
     label: 'writing dialogue',

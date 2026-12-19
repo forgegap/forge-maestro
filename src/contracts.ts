@@ -2,6 +2,8 @@ import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import type { RecordingLevel } from './recording/corpus'
 
 export const MAX_SCRIPT_CHARS = 20_000
+export type McpClient = 'codex' | 'claude-code' | 'grok-build' | 'other'
+export type McpStatus = { enabled: boolean }
 export type AudioFormat = 'wav' | 'mp3' | 'm4a' | 'flac' | 'ogg' | 'opus' | 'aiff' | 'webm' | 'aac'
 
 export type Use = 'personal' | 'commercial'
@@ -62,6 +64,10 @@ export type Studio = {
 }
 export interface Maestro {
   getState(): Promise<Studio>
+  getMcpStatus(): Promise<McpStatus>
+  setMcpEnabled(input: { enabled: boolean }): Promise<McpStatus>
+  installMcpClient(input: { client: McpClient }): Promise<{ status: 'installed' | 'already-installed' }>
+  copyMcpConfig(input: { client: McpClient }): Promise<void>
   createProject(input: { name: string; use: Use; engine: Engine; labels?: VoiceLabel[] }): Promise<Project>
   saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<Clip>
   setRecordingLevel(input: { projectId: string; level: RecordingLevel }): Promise<Project>
