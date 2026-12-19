@@ -10,6 +10,8 @@ type VoiceEffectInput = { modelId: string; effect: 'laughs' }
 
 const maxLabels = 8
 const maxWavBytes = 32 * 1024 * 1024
+const presetLabels = ['Language', 'Accent', 'Style', 'Use case', 'Gender', 'Age']
+const customLabelOption = '__custom__'
 
 export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange, disabled }: {
   name: string
@@ -20,10 +22,27 @@ export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange,
 }) {
   const nameId = useId()
   const rows = useRef<HTMLFieldSetElement>(null)
+  const [customRows, setCustomRows] = useState<number[]>([])
 
   function addLabel() {
     onLabelsChange([...labels, { label: '', value: '' }])
-    requestAnimationFrame(() => rows.current?.querySelector<HTMLInputElement>('div.voice-label-row:last-of-type input')?.focus())
+    requestAnimationFrame(() => rows.current?.querySelector<HTMLSelectElement>('.voice-label-row:last-of-type select')?.focus())
+  }
+
+  function updateLabel(index: number, fields: Partial<VoiceLabel>) {
+    onLabelsChange(labels.map((entry, row) => row === index ? { ...entry, ...fields } : entry))
+  }
+
+  function chooseKey(index: number, choice: string) {
+    const custom = choice === customLabelOption
+    setCustomRows(previous => custom ? [...previous, index] : previous.filter(row => row !== index))
+    updateLabel(index, { label: custom ? '' : choice })
+    if (custom) requestAnimationFrame(() => rows.current?.querySelectorAll('.voice-label-key')[index]?.querySelector('input')?.focus())
+  }
+
+  function removeLabel(index: number) {
+    setCustomRows(previous => previous.filter(row => row !== index).map(row => row > index ? row - 1 : row))
+    onLabelsChange(labels.filter((_, row) => row !== index))
   }
 
   return <div className="voice-profile-fields">
@@ -33,27 +52,24 @@ export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange,
     </label>
     <fieldset className="voice-labels" ref={rows} disabled={disabled}>
       <legend>Labels <span>Optional</span></legend>
-      {labels.map((entry, index) => <div className="voice-label-row" key={index}>
-        <input
-          className="field"
-          aria-label={'Label ' + (index + 1)}
-          maxLength={40}
-          placeholder="Label, e.g. Accent"
-          value={entry.label}
-          onChange={event => onLabelsChange(labels.map((item, row) => row === index ? { ...item, label: event.target.value } : item))}
-        />
-        <input
-          className="field"
-          aria-label={'Value for label ' + (index + 1)}
-          maxLength={80}
-          placeholder="Value, e.g. Chicago"
-          value={entry.value}
-          onChange={event => onLabelsChange(labels.map((item, row) => row === index ? { ...item, value: event.target.value } : item))}
-        />
-        <button type="button" className="icon-button" aria-label={'Remove label ' + (index + 1)} onClick={() => onLabelsChange(labels.filter((_, row) => row !== index))}>
-          <Trash2 size={16} aria-hidden="true" />
-        </button>
-      </div>)}
+      {labels.map((entry, index) => {
+        const custom = customRows.includes(index) || Boolean(entry.label && !presetLabels.includes(entry.label))
+        const number = index + 1
+        return <div className="voice-label-row" key={index}>
+          <div className="voice-label-key">
+            <select className="field" aria-label={'Label ' + number} value={custom ? customLabelOption : entry.label} onChange={event => chooseKey(index, event.target.value)}>
+              <option value="" disabled>Choose a label</option>
+              {presetLabels.map(label => <option key={label}>{label}</option>)}
+              <option value={customLabelOption}>Custom</option>
+            </select>
+            {custom && <input className="field" aria-label={'Custom label ' + number} maxLength={40} placeholder="Custom label" value={entry.label} onChange={event => updateLabel(index, { label: event.target.value })} />}
+          </div>
+          <input className="field" aria-label={'Value for label ' + number} maxLength={80} placeholder="Value" value={entry.value} onChange={event => updateLabel(index, { value: event.target.value })} />
+          <button type="button" className="icon-button" aria-label={'Remove label ' + number} onClick={() => removeLabel(index)}>
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        </div>
+      })}
       <button type="button" className="button button-ghost" onClick={addLabel} disabled={labels.length >= maxLabels}><Plus size={16} aria-hidden="true" /> Add label</button>
     </fieldset>
   </div>

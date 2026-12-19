@@ -101,11 +101,16 @@
 .voice-label-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 5px;
 }
 
-.voice-label-row input {
+.voice-label-key {
+  display: grid;
+  gap: 5px;
+}
+
+.voice-label-row .field {
   min-width: 0;
 }
 
