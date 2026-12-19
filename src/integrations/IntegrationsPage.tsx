@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Bot, CodeXml, Copy, Download, Plug, ShieldCheck, Terminal } from 'lucide-react'
+import { ArrowRight, Bot, CodeXml, Copy, Download, Monitor, Plug, ShieldCheck, Terminal } from 'lucide-react'
 import type { McpClient, McpStatus } from '../contracts'
 import './integrations.css'
 
 const clients = [
   { id: 'codex', name: 'Codex', detail: 'Codex app, editor extension and CLI', icon: CodeXml },
-  { id: 'claude-code', name: 'Claude Code', detail: 'Available across your Claude Code projects', icon: Terminal },
+  { id: 'claude-desktop', name: 'Claude Desktop', detail: 'Includes local sessions in the Code tab', icon: Monitor },
+  { id: 'claude-code', name: 'Claude Code CLI', detail: 'For the Claude Code profile you use in your terminal', icon: Terminal },
   { id: 'grok-build', name: 'Grok Build', detail: 'Agents Window and terminal', icon: Bot },
   { id: 'other', name: 'Other MCP clients', detail: 'Connect with a local stdio configuration', icon: Plug },
 ] as const
@@ -62,17 +63,22 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
     setPending({ client, action })
     setFeedback(previous => ({ ...previous, [client]: undefined }))
     try {
+      const isClaudeDesktop = client === 'claude-desktop'
       let message: string
       if (action === 'install') {
         const { status } = await window.maestro.installMcpClient({ client })
-        message = status === 'already-installed'
-          ? 'Already configured. Open a new client session to use ForgeMaestro.'
-          : 'Installed. Open a new client session to use ForgeMaestro.'
+        const outcome = status === 'already-installed' ? 'Already configured.' : 'Installed.'
+        const nextStep = isClaudeDesktop
+          ? 'Quit and reopen Claude Desktop, then start a local session in the Code tab.'
+          : 'Open a new client session to use ForgeMaestro.'
+        message = `${outcome} ${nextStep}`
       } else {
         await window.maestro.copyMcpConfig({ client })
-        message = enabled
-          ? 'Setup copied. Add it to your client’s MCP configuration.'
-          : 'Setup copied. Add it to your client’s MCP configuration and turn on local MCP access.'
+        const nextStep = isClaudeDesktop
+          ? 'Add the ForgeMaestro entry under mcpServers in claude_desktop_config.json, then quit and reopen Claude Desktop.'
+          : 'Add it to your client’s MCP configuration.'
+        const enableStep = enabled ? '' : ' Turn on local MCP access to use ForgeMaestro.'
+        message = `Setup copied. ${nextStep}${enableStep}`
       }
       setFeedback(previous => ({ ...previous, [client]: { kind: 'success', message } }))
     } catch (cause) {

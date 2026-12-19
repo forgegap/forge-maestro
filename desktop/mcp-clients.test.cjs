@@ -39,13 +39,13 @@ function missingServer() {
 }
 
 test('copies complete MCP definitions with paths containing spaces', () => {
-  for (const client of ['claude-code', 'grok-build', 'other']) {
+  for (const client of ['claude-code', 'claude-desktop', 'grok-build', 'other']) {
     const parsed = JSON.parse(mcpConfigText(client, launchSpec))
     const spec = parsed.mcpServers[serverName]
     assert.deepEqual(spec.command, launchSpec.command)
     assert.deepEqual(spec.args, launchSpec.args)
     assert.deepEqual(spec.env, { ELECTRON_RUN_AS_NODE: '1' })
-    if (client !== 'other') assert.equal(spec.type, 'stdio')
+    assert.equal(spec.type, ['claude-code', 'grok-build'].includes(client) ? 'stdio' : undefined)
   }
   const toml = mcpConfigText('codex', launchSpec)
   assert.match(toml, /^\[mcp_servers\.forge-maestro\]/)
@@ -140,6 +140,35 @@ test('gives a manual fallback when a native client launcher is unavailable', asy
     () => installMcpClient('claude-code', launchSpec, { ...context, home: emptyHome, platform: 'win32' }),
     /Install its native CLI or copy the configuration/
   )
+})
+
+test('installs into Claude Desktop without modifying the Terminal profile or needing its CLI', async t => {
+  const context = await isolatedHome(t)
+  context.platform = process.platform === 'win32' ? 'win32' : 'darwin'
+  const appData = context.platform === 'win32'
+    ? path.join(context.home, 'AppData', 'Roaming')
+    : path.join(context.home, 'Library', 'Application Support')
+  context.env.APPDATA = appData
+  context.env.CLAUDE_CONFIG_DIR = path.join(context.home, 'Terminal Profile')
+  context.run = () => assert.fail('Claude Desktop setup must work without the Terminal CLI')
+  const terminalConfig = path.join(context.env.CLAUDE_CONFIG_DIR, '.claude.json')
+  await fs.mkdir(path.dirname(terminalConfig))
+  await fs.writeFile(terminalConfig, '{"mcpServers":{}}')
+  const file = path.join(appData, 'Claude', 'claude_desktop_config.json')
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const initial = { preferences: { keep: true }, mcpServers: { another: { command: 'example' } } }
+  await fs.writeFile(file, JSON.stringify(initial), { mode: 0o600 })
+
+  assert.deepEqual(await installMcpClient('claude-desktop', launchSpec, context), { status: 'installed' })
+  const installed = await fs.readFile(file, 'utf8')
+  assert.deepEqual(JSON.parse(installed), {
+    ...initial, mcpServers: { ...initial.mcpServers, [serverName]: launchSpec }
+  })
+  assert.deepEqual(await installMcpClient('claude-desktop', launchSpec, context), { status: 'already-installed' })
+  const other = { ...launchSpec, args: [launchSpec.args[0], launchSpec.args[1] + '.other'] }
+  await assert.rejects(() => installMcpClient('claude-desktop', other, context), /different or disabled/)
+  assert.equal(await fs.readFile(file, 'utf8'), installed)
+  assert.equal(await fs.readFile(terminalConfig, 'utf8'), '{"mcpServers":{}}')
 })
 
 test('installs Grok Build without a CLI and preserves unrelated settings on repeated connects', async t => {
