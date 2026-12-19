@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal } from 'lucide-react'
-import { availableEngines, engines, isSupported } from '../catalog'
+import { availableEngines, engines, isIntelMac, isSupported } from '../catalog'
 import type { Engine, Studio, Use } from '../contracts'
 import type { DeviceReadinessReport } from '../device/DeviceReadiness'
 import './model-choices.css'
@@ -62,6 +62,13 @@ export function estimateModelChoice(engine: Engine, runtime: Runtime, report: De
   const mode = report?.device.accelerator ?? (appleSilicon ? 'apple-gpu' : 'cpu')
   if (report?.ready === false) {
     return { setup: 'Check device first', duration: 'After device check', basis: 'A setup requirement needs attention.' }
+  }
+  if (isIntelMac(runtime)) {
+    return {
+      setup: report?.limits.cachedAssets ? 'Files cached' : 'Time varies',
+      duration: 'Time varies',
+      basis: 'Training and playback use the Intel CPU.',
+    }
   }
 
   const setup = report?.limits.cachedAssets ? 'Files cached'
@@ -127,7 +134,7 @@ export function ModelChoices({ use, runtime, onSelect }: {
                   <span className="setup-model-title-row">
                     <strong className="setup-model-title" id={`${id}-title`}>{choice.title}</strong>
                     {availabilityId && <span className="setup-model-badge" id={`${id}-badge`}>
-                      {supported ? 'Recommended' : 'Apple Silicon only'}
+                      {supported ? 'Recommended' : engine === 'csm' ? 'Apple Silicon only' : 'Unavailable on Intel Mac'}
                     </span>}
                   </span>
                   <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>

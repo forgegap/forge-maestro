@@ -39,6 +39,19 @@ const engines = new Map([
 const supportedPlatforms = new Set(['darwin', 'win32', 'linux'])
 const noAdditionalSpace = [0, 0]
 
+function isIntelMac({ platform, arch }) {
+  return platform === 'darwin' && arch === 'x64'
+}
+
+function engineSupportIssue(engine, runtime) {
+  if (engine === 'csm' && (runtime.platform !== 'darwin' || runtime.arch !== 'arm64')) {
+    return 'Sesame CSM requires an Apple Silicon Mac.'
+  }
+  if (isIntelMac(runtime) && engine !== 'qwen') return 'Choose Qwen3-TTS to train or generate speech on an Intel Mac.'
+  if (!supportedPlatforms.has(runtime.platform)) return 'Local voice models require macOS, Windows or Linux.'
+  return null
+}
+
 async function existingFile(filename, nonempty = false) {
   try {
     const info = await stat(filename)
@@ -48,14 +61,15 @@ async function existingFile(filename, nonempty = false) {
   }
 }
 
-async function assetsFor(dataDir, engine, settings, platform) {
+async function assetsFor(dataDir, engine, settings, platform, arch) {
   const cache = path.join(dataDir, 'runtimes', engine)
-  const runtime = path.join(cache, 'python312-v1')
+  const intelMac = isIntelMac({ platform, arch })
+  const runtime = path.join(cache, intelMac ? 'intel-python312-v1' : 'python312-v1')
   const envKey = engine.replaceAll('-', '_').toUpperCase()
   const pythonOverride = process.env[`MAESTRO_${envKey}_PYTHON`]
   const weightsOverride = process.env[`MAESTRO_${envKey}_BASE`]
   const weightsDir = weightsOverride || path.join(cache, 'weights', settings.label)
-  const python = path.join(runtime, platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  const python = path.join(runtime, intelMac ? '.pixi/envs/default/bin/python' : platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   const [runtimeFiles, weightsFiles] = await Promise.all([
     Promise.all(pythonOverride
       ? [existingFile(pythonOverride)]
@@ -110,7 +124,8 @@ function limitsFor(engine, device, assets) {
   const settings = engines.get(engine)
   if (!settings) throw new Error('Select a supported model.')
   const { cachedRuntime, cachedWeights } = assets
-  const runtime = cachedRuntime ? noAdditionalSpace : settings.runtime
+  // The Intel environment needs room for its Conda packages and their extracted files.
+  const runtime = cachedRuntime ? noAdditionalSpace : isIntelMac(device) ? [3, 6] : settings.runtime
   // Torch installations on Windows and Linux can bring additional CUDA wheels.
   const installationHeadroom = !cachedRuntime && device.platform !== 'darwin' ? 5 : 0
   const weights = cachedWeights ? noAdditionalSpace : settings.weights
@@ -129,13 +144,8 @@ function buildDeviceReadinessReport(engine, device, assets) {
   const limits = limitsFor(engine, device, assets)
   const issues = []
   const add = (id, severity, message) => issues.push({ id, severity, message })
-  const appleSilicon = device.platform === 'darwin' && device.arch === 'arm64'
-
-  if (engine === 'csm' && !appleSilicon) {
-    add('platform', 'blocker', 'Sesame CSM training requires an Apple Silicon Mac.')
-  } else if (!supportedPlatforms.has(device.platform)) {
-    add('platform', 'blocker', 'Local training requires macOS, Windows or Linux.')
-  }
+  const supportIssue = engineSupportIssue(engine, device)
+  if (supportIssue) add('platform', 'blocker', supportIssue)
   if (!device.uvAvailable) {
     add('uv', 'blocker', 'ForgeMaestro couldn’t start uv, which prepares the local Python runtime. Reopen the bundled app or install uv and check again.')
   }
@@ -173,7 +183,7 @@ async function checkDeviceReadiness({ dataDir, engine, uvCommand }) {
     statfs(dataDir, { bigint: true }).catch(() => null),
     typeof uvCommand === 'string' && uvCommand ? localCommand(uvCommand, ['--version']) : null,
     detectNvidia(platform),
-    assetsFor(dataDir, engine, settings, platform),
+    assetsFor(dataDir, engine, settings, platform, arch),
   ])
   const device = {
     platform, arch, totalMemoryBytes: os.totalmem(), freeMemoryBytes: os.freemem(),
@@ -185,4 +195,4 @@ async function checkDeviceReadiness({ dataDir, engine, uvCommand }) {
   return buildDeviceReadinessReport(engine, device, assets)
 }
 
-module.exports = { buildDeviceReadinessReport, checkDeviceReadiness }
+module.exports = { buildDeviceReadinessReport, checkDeviceReadiness, engineSupportIssue, isIntelMac }

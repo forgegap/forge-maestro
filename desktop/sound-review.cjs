@@ -3,6 +3,7 @@ const { createHash, randomUUID } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { promisify } = require('node:util')
+const { isIntelMac } = require('./device.cjs')
 
 const run = promisify(execFile)
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite'
@@ -122,6 +123,9 @@ function createSoundReview(studio) {
   let active = null
   return {
     async check(input) {
+      if (studio.runtime && isIntelMac(studio.runtime)) {
+        throw new Error('Use Check saved takes to review recordings on an Intel Mac.')
+      }
       if (active) throw new Error('A sound check is already running.')
       const takes = reviewInputs(studio, input)
       if (!takes.length) return {}

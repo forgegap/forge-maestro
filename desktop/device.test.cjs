@@ -38,11 +38,25 @@ test('missing uv and an unsupported model block while resource estimates remain 
   assert.deepEqual(blocked.issues.filter(({ severity }) => severity === 'blocker').map(({ id }) => id), ['platform', 'uv'])
 })
 
+test('Intel Macs offer Qwen with CPU guidance and block the other local runtimes', () => {
+  const intel = { ...mac, arch: 'x64', accelerator: 'cpu', freeDiskBytes: 32 * GiB }
+  const assets = { cachedRuntime: false, cachedWeights: false }
+  const qwen = buildDeviceReadinessReport('qwen', intel, assets)
+  assert.equal(qwen.ready, true)
+  assert.ok(qwen.issues.some(({ id }) => id === 'cpu'))
+  for (const engine of ['csm', 'f5', 'gpt-sovits']) {
+    const report = buildDeviceReadinessReport(engine, intel, assets)
+    assert.equal(report.ready, false)
+    assert.ok(report.issues.some(({ id, severity }) => id === 'platform' && severity === 'blocker'))
+  }
+})
+
 test('probes the storage volume and detects a prepared runtime without assuming weights are cached', async (t) => {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'forge-maestro-device-'))
   t.after(() => rm(dataDir, { recursive: true, force: true }))
-  const runtime = path.join(dataDir, 'runtimes', 'qwen', 'python312-v1')
-  const executable = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
+  const intelMac = process.platform === 'darwin' && process.arch === 'x64'
+  const runtime = path.join(dataDir, 'runtimes', 'qwen', intelMac ? 'intel-python312-v1' : 'python312-v1')
+  const executable = intelMac ? '.pixi/envs/default/bin/python' : process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
   await mkdir(path.dirname(path.join(runtime, executable)), { recursive: true })
   await writeFile(path.join(runtime, executable), '')
   await writeFile(path.join(runtime, '.maestro-ready'), '')

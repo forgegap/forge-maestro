@@ -69,10 +69,11 @@ function formatDuration(milliseconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function RecordingSession({ project, onDone, initialSection = "training" }: {
+export default function RecordingSession({ project, onDone, initialSection = "training", canIdentifyBackgroundSounds }: {
   project: Project;
   onDone: () => void;
   initialSection?: RecordingEntry;
+  canIdentifyBackgroundSounds: boolean;
 }) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
@@ -552,7 +553,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
           onBack={showCapture} onLongReads={level === "quality" && longReadsSaved < longFormPrompts.length
             ? () => { returnToCapture(); setSource("record"); jump("long"); setView("capture"); }
             : undefined}
-          onCheck={() => void takeReview.check()} onCheckSounds={() => void takeReview.checkSounds()}
+          onCheck={() => void takeReview.check()}
+          onCheckSounds={canIdentifyBackgroundSounds ? () => void takeReview.checkSounds() : undefined}
           onPlay={(id, atMs) => void play(id, atMs)} onOpenLine={openReviewLine} />
         {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
       </>}

@@ -40,6 +40,11 @@ export function availableEngines(use: Use): Engine[] {
   return ['qwen', 'gpt-sovits', use === 'personal' ? 'f5' : 'csm']
 }
 
+export function isIntelMac({ platform, arch }: Studio['runtime']): boolean {
+  return platform === 'darwin' && arch === 'x64'
+}
+
 export function isSupported(engine: Engine, runtime: Studio['runtime']): boolean {
+  if (isIntelMac(runtime)) return engine === 'qwen'
   return engine !== 'csm' || (runtime.platform === 'darwin' && runtime.arch === 'arm64')
 }
