@@ -1,4 +1,5 @@
-export type Prompt = { id: string; text: string; style: string; cue?: string };
+export type Prompt = { id: string; text: string; style: string; cue?: string; direction?: string };
+export type RecordingLevel = "quick" | "balanced" | "quality";
 
 export const referencePrompts: Prompt[] = [
   { id: "R001", text: "I think we can make that work if we start early tomorrow.", style: "Neutral" },
@@ -156,7 +157,64 @@ export const trainingPrompts: Prompt[] = [
   { id: "E030", text: "Well, that explains why the dog was staring at the cupboard.", style: "Amused" },
   { id: "E031", text: "I almost said yes right away, but I wanted to think it through.", style: "Reflective" },
   { id: "E032", text: "If we ever try that again, remind me to bring a bigger umbrella.", style: "Amused" },
+  {
+    id: "X001", text: "Ahh, now I know where we took that wrong turn.", style: "Reflective",
+    direction: "Let the first sound stretch a little, as if you've just figured it out.",
+  },
+  {
+    id: "X002", text: "Wow! I didn't think we'd finish that today.", style: "Surprised",
+    direction: "React with genuine surprise, then settle into your usual speaking voice.",
+  },
+  {
+    id: "X003", text: "You put it in the fridge? I was looking everywhere.", style: "Amused",
+    direction: "Let out a short, natural laugh and go straight into the words without a long pause.",
+  },
+  {
+    id: "X004", text: "Ugh, I just put those keys down a minute ago.", style: "Annoyed",
+    direction: "Let the frustration come through on the first word, then speak at your usual volume.",
+  },
+  {
+    id: "X005", text: "Yes! We finally got it working.", style: "Upbeat",
+    direction: "Give the first word a lift, like you're sharing good news with someone in the room.",
+  },
+  {
+    id: "X006", text: "Hmm, I'm not sure that's the address she gave us.", style: "Reflective",
+    direction: "Hum briefly as if checking your memory, then say the rest with a little uncertainty.",
+  },
+  {
+    id: "X007", text: "Oh no. I just sent it to the wrong address.", style: "Disappointed",
+    direction: "Let your pitch fall as you realize what happened.",
+  },
+  {
+    id: "X008", text: "Phew, we made it with a minute to spare.", style: "Reassuring",
+    direction: "Let out the first word with relief, then say the rest like you're reassuring a friend.",
+  },
 ];
+
+const quickPromptIds = new Set([
+  "N001", "N007", "N016", "N041", "N043", "N048", "N052", "N063", "N068",
+  "P001", "P002", "P012", "P017",
+  "E001", "E010", "E014", "E018", "E025",
+  "X001", "X002", "X003", "X004",
+]);
+
+const balancedPromptIds = new Set([
+  "N035", "N045", "N046", "N049", "N051", "N055", "N058", "N061", "N066",
+  "P014", "P016", "P019",
+  "E003", "E005", "E008", "E012", "E016", "E020", "E022", "E027", "E029", "E032",
+  "X005", "X006", "X007", "X008",
+]);
+
+export function promptsForLevel(level: RecordingLevel): Prompt[] {
+  if (level === "quality") return [...trainingPrompts];
+  return trainingPrompts.filter(({ id }) => quickPromptIds.has(id) || (
+    level === "balanced" && (
+      (id >= "N001" && id <= "N024") ||
+      (id >= "P001" && id <= "P012") ||
+      balancedPromptIds.has(id)
+    )
+  ));
+}
 
 export const evaluationPrompts: Prompt[] = [
   { id: "T001", text: "I'm going to make tea. Would you like a cup while we wait?", style: "Neutral" },
