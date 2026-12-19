@@ -49,6 +49,28 @@ def pinned_files(request, label, repo, revision, patterns=None):
     return hf_snapshot(request, label, repo, revision, patterns)
 
 
+def epoch_reporter(stage, start, end, epochs, log_format):
+    """Map each trainer's epoch and batch updates onto the app's progress range."""
+    epoch = 1
+    previous = start
+
+    def report(line):
+        nonlocal epoch, previous
+        match = re.search(log_format, line)
+        if not match:
+            return
+        update = match.groupdict()
+        if update.get("epoch"):
+            epoch = int(update["epoch"])
+        fraction = ((epoch - 1) + int(update.get("percent") or 0) / 100) / epochs
+        current = min(end, start + (end - start) * fraction)
+        if current > previous:
+            progress(stage, current)
+            previous = current
+
+    return report
+
+
 def transcript(clip):
     return " ".join(clip["text"].split())
 
@@ -300,7 +322,13 @@ def gpt_train(request):
     s2_config = work / "acoustic.json"
     s2_config.write_text(json.dumps(s2), encoding="utf-8")
     progress("Training acoustic model", 0.34)
-    launch([sys.executable, TORCH_JOB, "GPT_SoVITS/s2_train.py", "--config", s2_config], cwd=source, env=env)
+    launch(
+        [sys.executable, TORCH_JOB, "GPT_SoVITS/s2_train.py", "--config", s2_config],
+        cwd=source, env=env, log_progress=epoch_reporter(
+            "Training acoustic model", 0.34, 0.66, epochs,
+            r"Train Epoch: (?P<epoch>\d+)|^\s*(?P<percent>\d+)%\|",
+        ),
+    )
     s1 = yaml.safe_load((source / "GPT_SoVITS/configs/s1longer-v2.yaml").read_text(encoding="utf-8"))
     s1["train"].update({
         "precision": "32", "batch_size": 1, "epochs": epochs, "save_every_n_epoch": epochs,
@@ -399,10 +427,6 @@ def f5_train(request):
     ], cwd=source)
     shutil.copyfile(base / "vocab.txt", data / "vocab.txt")
     progress("Training your F5-TTS voice", 0.2)
-    def report(line):
-        step = re.search(r"Epoch\s+(\d+)", line, re.IGNORECASE)
-        if step:
-            progress("Training your F5-TTS voice", min(0.94, 0.2 + 0.74 * int(step[1]) / request["epochs"]))
     launch([
         sys.executable, TORCH_JOB, "-m", "f5_tts.train.finetune_cli",
         "--exp_name", "F5TTS_v1_Base", "--dataset_name", name,
@@ -410,7 +434,12 @@ def f5_train(request):
         "--epochs", request["epochs"], "--batch_size_type", "sample",
         "--batch_size_per_gpu", 1, "--num_warmup_updates", min(10, max(0, len(request["clips"]) - 1)),
         "--keep_last_n_checkpoints", 0,
-    ], cwd=source, env={"ACCELERATE_USE_CPU": "true", "TOKENIZERS_PARALLELISM": "false"}, log_progress=report)
+    ], cwd=source, env={"ACCELERATE_USE_CPU": "true", "TOKENIZERS_PARALLELISM": "false"},
+        log_progress=epoch_reporter(
+            "Training your F5-TTS voice", 0.2, 0.94, request["epochs"],
+            r"Epoch (?P<epoch>\d+)/\d+:\s*(?P<percent>\d+)%",
+        ),
+    )
     produced = source / "ckpts" / name / "model_last.pt"
     if not produced.is_file():
         raise RuntimeError("F5-TTS did not export model_last.pt.")
@@ -458,7 +487,10 @@ def csm_train(request):
         sys.executable, "-c", "from csm_mlx.cli.application import app; app()",
         "finetune", "lora", "sft", "--data-path", manifest, "--output-dir", directory,
         "--pretrained-path", base / "ckpt.safetensors", "--batch-size", 1, "--epochs", request["epochs"],
-    ])
+    ], log_progress=epoch_reporter(
+        "Training your Sesame voice", 0.15, 0.94, request["epochs"],
+        r"Epoch (?P<epoch>\d+)/\d+:\s*(?P<percent>\d+)%",
+    ))
     if not (directory / "adapters.safetensors").is_file():
         raise RuntimeError("Sesame did not export its speaker adapter.")
     progress("Saved your voice", 1.0)
