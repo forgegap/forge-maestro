@@ -90,14 +90,46 @@ function styleFor(model, input) {
   throw new Error(`${model.name} has no saved delivery for [${style}]. Choose one of its recorded deliveries.`)
 }
 
-function parseTurn(model, text, language, initialStyle) {
+function narrationFor(input) {
+  if (input === undefined) return undefined
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      Object.keys(input).some(key => !['speed', 'energy', 'pauseMs'].includes(key))) {
+    throw new Error('Choose valid narration settings.')
+  }
+  const { speed = 1, energy = 0, pauseMs = 0 } = input
+  if (!Number.isFinite(speed) || speed < 0.75 || speed > 1.5) {
+    throw new Error('Set narration speed between 0.75× and 1.5×.')
+  }
+  if (!Number.isInteger(energy) || energy < -2 || energy > 2) {
+    throw new Error('Choose a valid narration energy level.')
+  }
+  if (!Number.isInteger(pauseMs) || pauseMs < 0 || pauseMs > 1000) {
+    throw new Error('Set sentence pauses between 0 and 1,000 milliseconds.')
+  }
+  if (speed === 1 && energy === 0 && pauseMs === 0) return undefined
+  return {
+    ...(speed !== 1 ? { speed } : {}),
+    ...(energy !== 0 ? { energy } : {}),
+    ...(pauseMs !== 0 ? { pauseMs } : {}),
+  }
+}
+
+function parseTurn(model, text, language, initialStyle, narration) {
   const cues = text.matchAll(SCRIPT_CUE)
   const parts = []
   let style = initialStyle
   let position = 0
   function speak(words) {
     if (!words.trim()) return
-    parts.push({ kind: 'speech', text: words.trim(), engine: model.engine, model: model.descriptor, language, ...(style ? { style } : {}) })
+    parts.push({
+      kind: 'speech',
+      text: words.trim(),
+      engine: model.engine,
+      model: model.descriptor,
+      language,
+      ...(style ? { style } : {}),
+      ...(narration ? { narration } : {}),
+    })
   }
   for (const cue of cues) {
     speak(text.slice(position, cue.index))
@@ -521,13 +553,16 @@ class Studio extends EventEmitter {
     return this.getState().jobs.find(({ id }) => id === job.id)
   }
 
-  startSynthesis({ modelId, text, style, language }) {
+  startSynthesis({ modelId, text, style, language, narration }) {
     const model = this.#model(modelId)
     const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
     const requestedStyle = style ? string(style, 'style', 120) : undefined
     const requestedLanguage = languageFor(model.engine, language)
+    const settings = narrationFor(narration)
     if (requestedText.search(SCRIPT_CUE) !== -1) {
-      return this.#compose(model, parseTurn(model, requestedText, requestedLanguage, requestedStyle ? styleFor(model, requestedStyle) : undefined), false)
+      const reference = requestedStyle ? styleFor(model, requestedStyle) : undefined
+      const parts = parseTurn(model, requestedText, requestedLanguage, reference, settings)
+      return this.#compose(model, parts, false)
     }
     const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', model.id)
     this.#run(job, 'synthesize', workDir, {
@@ -537,6 +572,7 @@ class Studio extends EventEmitter {
       text: requestedText,
       language: requestedLanguage,
       ...(requestedStyle ? { style: requestedStyle } : {}),
+      ...(settings ? { narration: settings } : {}),
       model: model.descriptor,
     })
     return this.getState().jobs.find(({ id }) => id === job.id)
@@ -556,7 +592,7 @@ class Studio extends EventEmitter {
       if (total > MAX_SCRIPT_CHARS) throw new Error('Keep the full script within 20,000 characters.')
       const language = languageFor(model.engine, turn.language)
       const style = turn.style ? styleFor(model, turn.style) : undefined
-      return parseTurn(model, text, language, style)
+      return parseTurn(model, text, language, style, narrationFor(turn.narration))
     })
     return this.#compose(firstModel, parts, true)
   }

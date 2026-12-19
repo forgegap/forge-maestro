@@ -6,7 +6,7 @@ export type ReviewClip = {
   id: string;
   text: string;
   style: string;
-  section: "training" | "reference" | "expression" | "import";
+  section: "training" | "long" | "reference" | "expression" | "evaluation" | "import";
   durationMs?: number;
   quality?: { score: number; flags: { label: string; atMs?: number }[] };
   soundFlags?: { label: string; atMs?: number }[];
@@ -28,6 +28,7 @@ type FinishSessionProps = {
   onFinish: () => void;
   onReview: () => void;
   onBack: () => void;
+  onLongReads?: () => void;
   onCheck: () => void;
   soundScan?: { status: "idle" | "checking" | "complete" | "error"; notice?: string };
   onCheckSounds?: () => void;
@@ -39,8 +40,10 @@ type FinishSessionProps = {
 const sections = [
   { id: "all", label: "All lines" },
   { id: "training", label: "Training" },
+  { id: "long", label: "Long reads" },
   { id: "reference", label: "References" },
   { id: "expression", label: "Expressions" },
+  { id: "evaluation", label: "Listening test" },
   { id: "import", label: "Imports" },
 ] as const;
 type Section = (typeof sections)[number]["id"];
@@ -64,7 +67,8 @@ function ReviewTake({
   const qualityFlags = clip.quality?.flags ?? [];
   const flags = [...qualityFlags, ...(clip.soundFlags ?? [])];
   const label = clip.section === "import" ? "Imported take"
-    : clip.section === "expression" ? `Expression · ${clip.style}` : clip.style;
+    : clip.section === "expression" ? `Expression · ${clip.style}`
+    : clip.section === "evaluation" ? `Listening test · ${clip.style}` : clip.style;
   const openText = clip.section === "import" ? "Open imports" : saved ? "Re-record" : "Open line";
 
   return (
@@ -129,7 +133,7 @@ function ReviewTake({
 
 export function FinishSession({
   mode, clips, totalLines, recordedLines, savedMs, scan,
-  onFinish, onReview, onBack, onCheck, soundScan, onCheckSounds, onPlay, playingClip, onOpenLine,
+  onFinish, onReview, onBack, onLongReads, onCheck, soundScan, onCheckSounds, onPlay, playingClip, onOpenLine,
 }: FinishSessionProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -168,6 +172,9 @@ export function FinishSession({
               <Headphones size={16} aria-hidden="true" />
               Review recordings
             </button>
+            {onLongReads && <button type="button" className="button button-ghost" onClick={onLongReads}>
+              <Mic size={16} aria-hidden="true" /> Continue long reads
+            </button>}
           </div>
         </div>
         <div className="rec-finish-art" aria-hidden="true">

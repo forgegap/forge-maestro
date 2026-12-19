@@ -1,0 +1,119 @@
+.narration-controls {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface-sunken);
+}
+
+.narration-controls > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+.narration-controls > summary::-webkit-details-marker {
+  display: none;
+}
+
+.narration-controls > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.narration-controls > summary svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.narration-summary {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.narration-chevron {
+  margin-inline-start: auto;
+}
+
+.narration-controls[open] .narration-chevron {
+  transform: rotate(180deg);
+}
+
+.narration-fields {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 12px 9px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.narration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  align-items: start;
+  gap: 10px 15px;
+}
+
+.narration-range {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.narration-value {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 630;
+}
+
+.narration-value span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.narration-range input {
+  width: 100%;
+  margin: 0;
+  min-height: 36px;
+  accent-color: var(--accent);
+}
+
+.narration-grid select {
+  min-height: 36px;
+  padding-block: 6px;
+  background-color: var(--surface);
+}
+
+.narration-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+}
+
+.narration-footer p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.narration-footer .button {
+  min-height: 32px;
+  padding: 4px 7px;
+  font-size: 12px;
+}

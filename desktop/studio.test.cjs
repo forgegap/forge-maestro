@@ -138,12 +138,40 @@ test('snapshots training takes and exposes a trained model and its playable prev
   const [model] = studio.getState().models
   assert.equal(model.id, completed.modelId)
   assert.equal(model.descriptor, undefined)
-  const synthesis = studio.startSynthesis({ modelId: model.id, text: 'The train arrives soon.', style: 'reassuring' })
+  for (const [narration, error] of [
+    [{ speed: 0.5 }, /narration speed/],
+    [{ energy: 0.5 }, /energy level/],
+    [{ pauseMs: 1001 }, /sentence pauses/],
+    [{ speed: '1.2' }, /narration speed/],
+    [{ intensity: 1 }, /valid narration settings/],
+  ]) {
+    assert.throws(() => studio.startSynthesis({ modelId: model.id, text: 'Preview', narration }), error)
+  }
+  assert.equal(requests.length, 1)
+  const narration = { speed: 1.15, energy: 2, pauseMs: 400 }
+  const synthesis = studio.startSynthesis({
+    modelId: model.id, text: 'The train arrives soon.', style: 'reassuring', narration,
+  })
   const synthesized = await waitForJob(studio, synthesis.id)
   assert.equal(synthesized.state, 'succeeded', synthesized.error)
   assert.deepEqual(requests[1].request.model, { checkpoint: path.join(request.workDir, 'test') })
   assert.equal(requests[1].request.style, 'reassuring')
+  assert.deepEqual(requests[1].request.narration, narration)
   assert.deepEqual(Buffer.from(studio.getAudio({ jobId: synthesis.id })), wav())
+
+  const scripted = studio.startSynthesis({
+    modelId: model.id, text: 'First line. [pause] Next line.', narration: { pauseMs: 400 },
+  })
+  const scriptedRequest = requests.at(-1)
+  assert.equal(scriptedRequest.command, 'compose')
+  assert.deepEqual(scriptedRequest.request.parts.map(({ kind, narration }) => ({ kind, narration })), [
+    { kind: 'speech', narration: { pauseMs: 400 } },
+    { kind: 'pause', narration: undefined },
+    { kind: 'speech', narration: { pauseMs: 400 } },
+  ])
+  const scriptedResult = await waitForJob(studio, scripted.id)
+  assert.equal(scriptedResult.state, 'succeeded', scriptedResult.error)
+  assert.equal(scriptedResult.dialogue, undefined)
   const reopened = new Studio(options)
   assert.deepEqual(reopened.getState(), studio.getState())
 })
@@ -229,9 +257,17 @@ test('saves voice profiles and snapshots ordered cues across two speakers', asyn
   studio.saveVoiceEffect({ modelId: first, effect: 'laughs', wav: wav(1) })
   assert.deepEqual(Buffer.from(studio.getVoiceEffect({ modelId: first, effect: 'laughs' })), wav(1))
 
+  assert.throws(() => studio.startDialogue({
+    turns: [{ modelId: first, text: 'Hello.', narration: { pauseMs: -1 } }],
+  }), /sentence pauses/)
   const composing = studio.startDialogue({ turns: [
-    { modelId: first, language: 'spanish', text: '[whisper] Buenas noches. [pause] [laughs] [default] ¿Qué tal?' },
-    { modelId: second, text: '[dark narrator] Good evening.' },
+    {
+      modelId: first,
+      language: 'spanish',
+      text: '[whisper] Buenas noches. [pause] [laughs] [default] ¿Qué tal?',
+      narration: { speed: 1.15, energy: 1, pauseMs: 250 },
+    },
+    { modelId: second, text: '[dark narrator] Good evening.', narration: { speed: 1, energy: 0 } },
   ] })
   const { command, request } = requests.at(-1)
   assert.strictEqual(command, 'compose')
@@ -241,6 +277,11 @@ test('saves voice profiles and snapshots ordered cues across two speakers', asyn
   assert.equal(request.parts[3].style, undefined)
   assert.equal(request.parts[4].language, 'English')
   assert.equal(request.parts[4].style, 'dark narrator')
+  assert.deepEqual(request.parts[0].narration, { speed: 1.15, energy: 1, pauseMs: 250 })
+  assert.deepEqual(request.parts[3].narration, request.parts[0].narration)
+  assert.equal(request.parts[1].narration, undefined)
+  assert.equal(request.parts[2].narration, undefined)
+  assert.equal(request.parts[4].narration, undefined)
   assert.deepEqual(fs.readFileSync(request.parts[4].model.references['dark narrator'].path), wav(4))
   assert.notEqual(request.parts[4].model.checkpoint, request.parts[0].model.checkpoint)
   studio.saveVoiceEffect({ modelId: first, effect: 'laughs', wav: wav(2) })

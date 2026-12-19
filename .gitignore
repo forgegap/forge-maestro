@@ -7,8 +7,15 @@ build/runtime/
 *.wav
 *.flac
 *.mp3
+*.m4a
+*.ogg
+*.opus
+*.aiff
+*.aac
+*.webm
 *.ckpt
 *.safetensors
 *.pth
+*.pt
 __pycache__/
 .DS_Store

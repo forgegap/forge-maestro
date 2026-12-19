@@ -7,7 +7,7 @@ import {
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { availableEngines, engines } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
-import type { AudioFormat, DialogueTurn, Engine, Job, Model, Studio, Use, VoiceLabel } from './contracts'
+import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
 import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
@@ -18,6 +18,7 @@ import { SelectField } from './ui/SelectField'
 import { AuditionScenarios } from './voice/AuditionScenarios'
 import { DialogueEditor } from './voice/DialogueEditor'
 import { GenerationActivity, generationStatusText } from './voice/GenerationActivity'
+import { NarrationControls } from './voice/NarrationControls'
 import { VoiceLanguageField } from './voice/VoiceLanguageField'
 import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
@@ -342,6 +343,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   const [text, setText] = useState(() => localStorage.getItem('maestro-script-draft') ?? '')
   const [style, setStyle] = useState('')
   const [language, setLanguage] = useState('english')
+  const [narration, setNarration] = useState<NarrationSettings>()
   const [scriptError, setScriptError] = useState('')
   const scriptInput = useRef<HTMLInputElement>(null)
   const scriptTextarea = useRef<HTMLTextAreaElement>(null)
@@ -354,6 +356,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   async function speak(script: string, outputLanguage = language) {
     await run(() => window.maestro.startSynthesis({
       modelId: selected.id, text: script, language: outputLanguage, ...(style ? { style } : {}),
+      ...(narration ? { narration } : {}),
     }))
   }
 
@@ -425,6 +428,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
           {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
         </SelectField>
       </label>}
+      <NarrationControls value={narration} onChange={setNarration} disabled={busy} hasReference={styles.length > 0} />
       <div className="player-actions">
         <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
         <button className="button button-ghost" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={17} /> Model files</button>
@@ -471,7 +475,7 @@ function SpeechResult({ job: last, run, report, label }: {
 export default function App() {
   const [state, setState] = useState<Studio>()
   const [page, setPage] = useState<Page>('overview')
-  const [recordingEntry, setRecordingEntry] = useState<'training' | 'expression'>('training')
+  const [recordingEntry, setRecordingEntry] = useState<'training' | 'long' | 'expression' | 'evaluation'>('training')
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem('maestro-project') ?? '')
   const [modelId, setModelId] = useState(() => localStorage.getItem('maestro-selected-voice') ?? '')
   const [noteJobId, setNoteJobId] = useState(() => localStorage.getItem('maestro-last-voice-note') ?? '')
@@ -514,7 +518,7 @@ export default function App() {
     try { await action(); await refresh() } catch (error) { onError(error) }
   }
 
-  function go(next: Page, entry: 'training' | 'expression' = 'training') {
+  function go(next: Page, entry: typeof recordingEntry = 'training') {
     setError('')
     setRecordingEntry(entry)
     setPage(next)
@@ -618,7 +622,10 @@ export default function App() {
               <h1>{project.name}</h1>
               <p>Record your voice, train a checkpoint and hear it read your own text.</p>
               <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {samples.length ? 'Continue recording' : 'Start recording'}</button>
-                <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button></div>
+                <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button>
+                {project.recordingLevel === 'quality' && <button className="button button-ghost" onClick={() => go('record', 'long')}>Continue long reads <ArrowRight size={16} /></button>}
+                {projectModels.length > 0 && <button className="button button-ghost" onClick={() => go('record', 'evaluation')}>Record a listening test</button>}
+              </div>
             </div>
             <Waveform className="hero-wave" />
           </section>

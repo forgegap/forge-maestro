@@ -15,6 +15,8 @@ from typing import Any
 import urllib.request
 import zipfile
 
+from narration import narration_settings
+
 
 MAX_SCRIPT_LENGTH = 20_000
 QWEN_LANGUAGES = (
@@ -98,6 +100,7 @@ def validate(request: Any, action: str) -> dict:
             raise ValueError(f"Enter a script of up to {MAX_SCRIPT_LENGTH:,} characters.")
         if not isinstance(request.get("model"), dict):
             raise ValueError("Choose a trained voice.")
+        narration_settings(request.get("narration", {}))
         style = request.get("style")
         if style is not None and (not isinstance(style, str) or len(style) > 120 or "\0" in style):
             raise ValueError("Choose a valid reference style.")

@@ -215,7 +215,7 @@ def qwen_synthesize(request):
         wavs, rate = tts.generate_custom_voice(text=text, language=language, speaker=model["speaker"])
         return wavs[0], rate
 
-    return write_script(work, request["text"], render)
+    return write_script(work, request["text"], render, narration=request.get("narration"), data_dir=request["dataDir"])
 
 
 def gpt_weights(request):
@@ -452,7 +452,7 @@ def gpt_synthesize(request):
             }))
             return audio, rate
 
-        return write_script(work, request["text"], render)
+        return write_script(work, request["text"], render, narration=request.get("narration"), data_dir=request["dataDir"])
 
 
 def f5_weights(request):
@@ -532,7 +532,7 @@ def f5_synthesize(request):
         audio, rate, _ = tts.infer(ref_file=ref["path"], ref_text=ref["text"], gen_text=text)
         return audio, rate
 
-    return write_script(work, request["text"], render)
+    return write_script(work, request["text"], render, narration=request.get("narration"), data_dir=request["dataDir"])
 
 
 def csm_weights(request):
@@ -596,7 +596,7 @@ def csm_synthesize(request):
         )
         return audio, 24000
 
-    return write_script(work, request["text"], render)
+    return write_script(work, request["text"], render, narration=request.get("narration"), data_dir=request["dataDir"])
 
 
 def prepare_assets(request):
