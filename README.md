@@ -13,21 +13,21 @@ pnpm install --frozen-lockfile
 pnpm package:mac
 ```
 
-Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a verified uv executable, which provisions Python and model dependencies on the first training run. Internet access is required for the initial runtime and model downloads. Packages built by this repository are unsigned. On Windows, extract the ZIP and launch `MaestroAI.exe`. For source development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run `pnpm dev`. For an installed-app startup check from source, run `pnpm build` and `pnpm smoke`.
+Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a verified uv executable, which provisions Python and model dependencies on the first training run. Internet access is required for the initial runtime and model downloads. The Mac build uses ad hoc signing and is not notarized. The Windows build is unsigned. On Windows, extract the ZIP and launch `MaestroAI.exe`. For source development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run `pnpm dev`. For an installed-app startup check from source, run `pnpm build` and `pnpm smoke`.
 
 ## Record and train
 
 1. Choose personal or commercial use, select a base model and name the voice project.
 2. In Record, choose a prompt and allow microphone access. Hands-free mode waits for speech followed by silence, saves the take and advances. You can advance manually, pause, return to a previous take, play it back or replace it. The recording corpus includes delivery cues and a separate held-out playback set.
 3. Open Training and start a run. The app downloads the pinned releases, prepares recordings and displays progress from the actual process. A failed or interrupted run retains its log and your original takes.
-4. Open Voice library, select a checkpoint, enter text and generate a WAV. GPT-SoVITS and F5 use a matching recorded delivery when available. Qwen and Sesame use the voice’s learned delivery.
+4. Open Voice library, select a checkpoint, enter text and generate a WAV. GPT-SoVITS, F5 and Sesame use a matching recorded delivery when available. Qwen uses the voice’s learned delivery. For unusual names and words, record their natural pronunciation in the editable prompts and try a phonetic spelling in playback if needed.
 
 | Model | License | Training route |
 | --- | --- | --- |
 | Qwen3-TTS 0.6B Base | Apache 2.0 | Apple Silicon MPS, NVIDIA CUDA or CPU fallback |
 | GPT-SoVITS v2Pro | MIT-tagged weights | CPU on Mac, NVIDIA CUDA or CPU on Windows |
 | F5-TTS v1 Base | CC BY-NC 4.0 base weights | Personal projects only. CPU or NVIDIA CUDA |
-| Sesame CSM-1B | Apache 2.0 base | Apple Silicon only. The tokenizer may require Hugging Face authorization |
+| Sesame CSM-1B | Apache 2.0 base | Apple Silicon only, using MLX |
 
 Start with Qwen on Apple Silicon. Record clean speech and compare the same held-out lines across candidate checkpoints before committing to one. See [runner notes](runners/README.md) for the pinned sources, device choices and verification status.
 

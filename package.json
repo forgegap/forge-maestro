@@ -63,7 +63,9 @@
     ],
     "mac": {
       "category": "public.app-category.utilities",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "MaestroAI uses your microphone to record your voice for local model training."
       }
