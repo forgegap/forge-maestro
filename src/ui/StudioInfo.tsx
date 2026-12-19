@@ -20,7 +20,7 @@ const topics = {
     icon: AudioLines,
     summary: 'Models differ in how they learn your voice and how you guide its delivery. Qwen3-TTS trains a named voice. GPT-SoVITS and F5-TTS can use a reference take to guide a reading.',
     detailLabel: 'Where you can train',
-    detail: 'Check the hardware listed for each model. Sesame CSM trains through MLX on Apple Silicon. ForgeMaestro downloads the base model and prepares its runtime on your first training run.',
+    detail: 'Check the hardware listed for each model. Sesame CSM trains through MLX on Apple Silicon. Use Prepare model to get the files before training.',
   },
   setup: {
     label: 'voice projects',
@@ -44,7 +44,7 @@ const topics = {
     icon: Mic,
     summary: 'With Hands-free on, a short pause after you speak saves the take and advances. Turn it off to choose when to save and move on.',
     detailLabel: 'Review or replace a take',
-    detail: 'Select a saved line and choose Play take. Choose Record again to replace it, or Import WAV to bring in an existing recording.',
+    detail: 'Choose Finish recording to review the script and play or check your takes. You can reopen a line to record it again or import a replacement.',
   },
   training: {
     label: 'how training works',
@@ -52,7 +52,7 @@ const topics = {
     icon: Activity,
     summary: 'The first run downloads model files and prepares the runtime. Your recordings and trained voice files stay on this device.',
     detailLabel: 'Epochs and progress',
-    detail: 'An epoch is one pass through your training recordings. Start with the model’s default. Follow the current stage in Training, or open the logs for details.',
+    detail: 'One epoch is one pass through your training recordings. Six epochs means six passes. Start with the model’s default and watch Training for elapsed time and an estimate when enough progress is available.',
   },
   library: {
     label: 'the voice library',
@@ -71,12 +71,12 @@ const topics = {
     detail: 'Reference takes can guide delivery on models that support them. The voice library’s test prompts are kept out of training so you can hear the voice read new text.',
   },
   production: {
-    label: 'turning scripts into audio',
-    title: 'Turn a script into audio',
+    label: 'the script editor',
+    title: 'Write a script for your voice',
     icon: FileAudio,
-    summary: 'Write or paste up to 20,000 characters, or use Import script to open a plain text or Markdown file. Choose Generate audio to hear it in the selected voice.',
-    detailLabel: 'Save a reading',
-    detail: 'When the audio is ready, choose a format and select Save audio to pick where it goes.',
+    summary: 'Write, paste or import up to 20,000 characters. Choose Generate audio to hear the script, then choose a format to save it.',
+    detailLabel: 'Cues and pronunciation',
+    detail: 'Use [pause] for a short silence, [laughs] for a saved laugh or a saved delivery cue to change how the voice reads. If a name sounds wrong, try spelling it the way you say it.',
   },
   playground: {
     label: 'auditioning a voice',
@@ -124,58 +124,43 @@ export type StudioInfoTopic = keyof typeof topics
 
 export function StudioInfo({ topic, className }: { topic: StudioInfoTopic; className?: string }) {
   const id = useId()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const drawer = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const beganOnBackdrop = useRef(false)
   const { label, title, icon: Icon, summary, detailLabel, detail } = topics[topic]
-
-  function open() {
-    if (!dialog.current || dialog.current.open) return
-    dialog.current.showModal()
-    heading.current?.focus({ preventScroll: true })
-  }
-
-  function close() {
-    dialog.current?.close()
-  }
 
   return <>
     <button
-      ref={trigger}
       type="button"
       className={className ? `studio-info-button ${className}` : 'studio-info-button'}
       aria-label={`About ${label}`}
-      aria-haspopup="dialog"
       aria-controls={id}
+      popoverTarget={id}
       title={`About ${label}`}
-      onClick={open}
     >
       <Info size={17} strokeWidth={1.8} aria-hidden="true" />
     </button>
-    <dialog
-      ref={dialog}
+    <aside
+      ref={drawer}
       id={id}
-      className="studio-info-dialog"
+      className="studio-help-drawer"
+      popover="auto"
       aria-labelledby={`${id}-title`}
-      onClose={() => trigger.current?.focus({ preventScroll: true })}
-      onPointerDown={event => { beganOnBackdrop.current = event.target === event.currentTarget }}
-      onClick={event => {
-        if (beganOnBackdrop.current && event.target === event.currentTarget) close()
-        beganOnBackdrop.current = false
+      onToggle={event => {
+        if (event.currentTarget.matches(':popover-open')) heading.current?.focus({ preventScroll: true })
       }}
     >
       <div className="studio-info-content">
         <div className="studio-info-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></div>
         <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{title}</h2>
-        <button type="button" className="icon-button studio-info-dismiss" aria-label="Close explanation" onClick={close}><X size={19} aria-hidden="true" /></button>
+        <button type="button" className="icon-button studio-info-dismiss" aria-label="Close help" onClick={() => drawer.current?.hidePopover()}>
+          <X size={19} aria-hidden="true" />
+        </button>
         <p>{summary}</p>
         <div className="studio-info-detail">
           <h3>{detailLabel}</h3>
           <p>{detail}</p>
         </div>
-        <footer><button type="button" className="button button-primary" onClick={close}>Got it</button></footer>
       </div>
-    </dialog>
+    </aside>
   </>
 }
