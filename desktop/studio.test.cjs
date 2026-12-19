@@ -50,8 +50,9 @@ function fixture(t, createChild) {
       const request = JSON.parse(fs.readFileSync(args.at(-1), 'utf8'))
       const command = args.at(-3)
       requests.push({ command, request })
-      const code = createChild(command, request)
-      return spawn(process.execPath, ['-e', code], spawnOptions)
+      const script = path.join(directory, `worker-${requests.length}.cjs`)
+      fs.writeFileSync(script, createChild(command, request))
+      return spawn(process.execPath, [script], spawnOptions)
     },
   }
   const studio = new Studio(options)
@@ -111,7 +112,7 @@ test('snapshots training takes and exposes a trained model and its playable prev
   assert.throws(() => studio.startTraining({ projectId: project.id, epochs: 2 }), /current job/)
 
   const completed = await waitForJob(studio, queued.id)
-  assert.equal(completed.state, 'succeeded')
+  assert.equal(completed.state, 'succeeded', completed.error)
   assert.equal(completed.progress, 1)
   assert.deepEqual(completed.logs, ['Worker ready'])
 
@@ -119,7 +120,8 @@ test('snapshots training takes and exposes a trained model and its playable prev
   assert.equal(model.id, completed.modelId)
   assert.equal(model.descriptor, undefined)
   const synthesis = studio.startSynthesis({ modelId: model.id, text: 'The train arrives soon.', style: 'reassuring' })
-  assert.equal(await waitForJob(studio, synthesis.id).then((job) => job.state), 'succeeded')
+  const synthesized = await waitForJob(studio, synthesis.id)
+  assert.equal(synthesized.state, 'succeeded', synthesized.error)
   assert.deepEqual(requests[1].request.model, { checkpoint: path.join(request.workDir, 'test') })
   assert.equal(requests[1].request.style, 'reassuring')
   assert.deepEqual(Buffer.from(studio.getAudio({ jobId: synthesis.id })), wav())
