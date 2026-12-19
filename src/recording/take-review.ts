@@ -112,7 +112,7 @@ export function useTakeReview(projectId: string, clips: Clip[]) {
 
   function get(id: string) {
     const result = results[id];
-    const possibleSounds = sounds[id] ?? [];
+    const possibleSounds = (sounds[id] ?? []).map(flag => ({ ...flag, label: "Possible " + flag.label.toLowerCase() }));
     return {
       quality: result ?? undefined,
       soundFlags: possibleSounds,
