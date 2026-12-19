@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } = require('electron')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -7,6 +7,8 @@ const { Studio } = require('./studio.cjs')
 const { checkDeviceReadiness } = require('./device.cjs')
 const { AUDIO_FORMATS, exportAudio } = require('./audio-export.cjs')
 const { createSoundReview } = require('./sound-review.cjs')
+const { McpBridge } = require('./mcp-bridge.cjs')
+const { installMcpClient, mcpConfigText } = require('./mcp-clients.cjs')
 
 const smoke = process.env.MAESTRO_SMOKE === '1'
 const index = path.join(__dirname, '..', 'dist', 'index.html')
@@ -14,6 +16,7 @@ const packagedUrl = pathToFileURL(index)
 let window = null
 let studio
 let soundReview
+let mcp
 let shuttingDown = false
 
 function resolveRenderer() {
@@ -47,7 +50,16 @@ function sendState(state) {
 
 function registerIpc(renderer) {
   const deviceReadiness = (engine) => checkDeviceReadiness({ dataDir: studio.dataDir, engine, uvCommand: studio.uv })
+  const mcpLaunchSpec = {
+    command: process.execPath,
+    args: [path.join(__dirname, 'mcp-server.cjs'), mcp.endpointFile],
+    env: { ELECTRON_RUN_AS_NODE: '1' },
+  }
   const commands = {
+    getMcpStatus: () => mcp.status(),
+    setMcpEnabled: ({ enabled }) => mcp.setEnabled(enabled),
+    installMcpClient: ({ client }) => installMcpClient(client, mcpLaunchSpec),
+    copyMcpConfig: ({ client }) => clipboard.writeText(mcpConfigText(client, mcpLaunchSpec)),
     getState: () => studio.getState(),
     createProject: (args) => studio.createProject(args),
     setRecordingLevel: (args) => studio.setRecordingLevel(args),
@@ -226,6 +238,8 @@ if (!app.requestSingleInstanceLock()) {
       resources,
     })
     soundReview = createSoundReview(studio)
+    mcp = new McpBridge({ userData: app.getPath('userData'), studio })
+    await mcp.restore().catch((error) => console.error('Could not start local MCP.', error.message))
     studio.on('change', sendState)
     studio.on('storage-error', (error) => console.error('Could not save ForgeMaestro activity.', error))
     registerIpc(renderer)
@@ -243,7 +257,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (shuttingDown || !studio) return
     event.preventDefault()
-    Promise.all([studio.close(), soundReview.close()]).catch((error) => console.error(error)).finally(() => {
+    Promise.all([studio.close(), soundReview.close(), mcp?.close()]).catch((error) => console.error(error)).finally(() => {
       shuttingDown = true
       app.quit()
     })

@@ -553,7 +553,33 @@ class Studio extends EventEmitter {
     return this.getState().jobs.find(({ id }) => id === job.id)
   }
 
-  startSynthesis({ modelId, text, style, language, narration }) {
+  listMcpVoices() {
+    return this.#state.models.map(({ id, name, engine, projectId, descriptor, effects }) => ({
+      id,
+      name,
+      engine,
+      use: this.#state.projects.find((project) => project.id === projectId)?.use ?? 'personal',
+      languages: engine === 'qwen' ? [...LANGUAGES.values()] : ['English'],
+      styles: Object.keys(descriptor.references ?? {}),
+      effects: (effects ?? []).slice(),
+    }))
+  }
+
+  getMcpSpeech(jobId) {
+    jobId = identifier(jobId)
+    const job = this.#state.jobs.find(({ id, kind, source }) => id === jobId && kind === 'synthesis' && source === 'mcp')
+    if (!job) throw new Error('This MCP generation could not be found.')
+    return {
+      jobId: job.id,
+      state: job.state,
+      stage: job.stage,
+      progress: job.progress,
+      ...(job.state === 'succeeded' ? { audioPath: this.audioFile({ jobId }), format: 'wav' } : {}),
+      ...(job.state === 'failed' ? { error: 'Generation failed. Open ForgeMaestro for details.' } : {}),
+    }
+  }
+
+  startSynthesis({ modelId, text, style, language, narration }, { source } = {}) {
     const model = this.#model(modelId)
     const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
     const requestedStyle = style ? string(style, 'style', 120) : undefined
@@ -562,9 +588,10 @@ class Studio extends EventEmitter {
     if (requestedText.search(SCRIPT_CUE) !== -1) {
       const reference = requestedStyle ? styleFor(model, requestedStyle) : undefined
       const parts = parseTurn(model, requestedText, requestedLanguage, reference, settings)
-      return this.#compose(model, parts, false)
+      return this.#compose(model, parts, false, source)
     }
     const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', model.id)
+    if (source === 'mcp') job.source = source
     this.#run(job, 'synthesize', workDir, {
       engine: model.engine,
       dataDir: this.dataDir,
@@ -597,11 +624,12 @@ class Studio extends EventEmitter {
     return this.#compose(firstModel, parts, true)
   }
 
-  #compose(model, parts, isDialogue) {
+  #compose(model, parts, isDialogue, source) {
     if (parts.length > MAX_SCENE_PARTS) throw new Error('Use no more than 200 spoken passages and cues.')
     if (!parts.some(({ kind }) => kind === 'speech')) throw new Error('Add words for a voice to read.')
     const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', isDialogue ? undefined : model.id)
     if (isDialogue) job.dialogue = true
+    if (source === 'mcp') job.source = source
     const snapshots = new Map()
     let requestParts
     try {

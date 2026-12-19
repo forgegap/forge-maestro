@@ -42,6 +42,13 @@ Train only on your own voice or on recordings you have permission to use.
 - For Qwen, choose the script’s language under **Language**. For an unusual name or word, try a phonetic spelling or include it in your training recordings.
 - Export as WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The first export in a format other than WAV can download a local converter.
 
+
+## Connect an AI client through MCP
+
+In ForgeMaestro, open **Integrations** and enable local MCP. Select **Install** for Codex, Claude Code or Grok Build, then start a new session in that client. If the app cannot find the client CLI, use **Copy setup** and follow the instructions for that client. Choose **Other MCP clients** to copy configuration for any local stdio client.
+
+Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries and narration settings. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
+
 ## Models
 
 | Model | Upstream weight license | ForgeMaestro support |
