@@ -51,8 +51,10 @@ jobs:
         run: |
           codesign --verify --deep --strict release/mac-arm64/ForgeMaestro.app
           MAESTRO_SMOKE=1 release/mac-arm64/ForgeMaestro.app/Contents/MacOS/ForgeMaestro
+          node scripts/smoke-mcp.mjs release/mac-arm64/ForgeMaestro.app/Contents/MacOS/ForgeMaestro release/mac-arm64/ForgeMaestro.app/Contents/Resources
       - name: Smoke test packaged ForgeMaestro on Windows
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           $env:MAESTRO_SMOKE = '1'
           $installer = @(Get-ChildItem release -Filter '*.exe' -File)
@@ -65,6 +67,8 @@ jobs:
           }
           $app = Start-Process -FilePath (Join-Path $installDir 'ForgeMaestro.exe') -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit $app.ExitCode }
+          node scripts/smoke-mcp.mjs (Join-Path $installDir 'ForgeMaestro.exe') (Join-Path $installDir 'resources')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v6
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
