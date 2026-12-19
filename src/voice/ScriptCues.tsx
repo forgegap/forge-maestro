@@ -1,6 +1,7 @@
 import { useId, type RefObject } from 'react'
 import { AudioLines, Laugh, Timer } from 'lucide-react'
 import type { Model } from '../contracts'
+import { SelectField } from '../ui/SelectField'
 import './voice.css'
 
 export type ProfileVoice = Model & { effects?: string[] }
@@ -65,11 +66,11 @@ export function ScriptCues({ model, text, onChange, textareaRef, disabled }: {
       ><Laugh size={15} aria-hidden="true" /> Insert laugh</button>
       {styles.length > 0 && <label className="voice-cue-select" htmlFor={id}>
         <AudioLines size={15} aria-hidden="true" />
-        <select id={id} aria-label="Insert a delivery change" value="" disabled={disabled} onChange={event => insert(event.target.value)}>
+        <SelectField className="delivery-cue-field" id={id} aria-label="Insert a delivery change" value="" disabled={disabled} onChange={event => insert(event.target.value)}>
           <option value="" disabled>Insert delivery</option>
           {styles.map(style => <option value={style} key={style}>{style}</option>)}
           <option value="neutral">Default delivery</option>
-        </select>
+        </SelectField>
       </label>}
     </div>
     {cues.some(cue => !cue.issue) && <ul className="voice-cue-preview" role="list" aria-label="Script cues">

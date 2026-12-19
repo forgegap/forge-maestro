@@ -4,6 +4,7 @@ import { MAX_SCRIPT_CHARS } from '../contracts'
 import { StudioInfo } from '../ui/StudioInfo'
 import { getScriptCueIssues, ScriptCues, type ProfileVoice } from './ScriptCues'
 import { supportedVoiceLanguage, VoiceLanguageField } from './VoiceLanguageField'
+import { SelectField } from '../ui/SelectField'
 import './voice.css'
 
 export type DialogueTurn = { modelId: string; text: string; style?: string; language?: string }
@@ -186,18 +187,18 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
     <div className="voice-turn-settings">
       <label className="voice-field">
         <span><AudioLines size={14} aria-hidden="true" /> Voice</span>
-        <select className="field" value={model?.id ?? ''} required onChange={event => onChange({ modelId: event.target.value, style: undefined, language: undefined })}>
+        <SelectField value={model?.id ?? ''} required onChange={event => onChange({ modelId: event.target.value, style: undefined, language: undefined })}>
           {!model && <option value="" disabled>Choose a voice</option>}
           {models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
+        </SelectField>
       </label>
       <VoiceLanguageField model={model} value={model?.engine === 'qwen' ? turn.language : 'english'} onChange={language => onChange({ language })} />
       {model && model.styles.length > 0 && <label className="voice-field">
         Delivery
-        <select className="field" value={turn.style && model.styles.includes(turn.style) ? turn.style : ''} onChange={event => onChange({ style: event.target.value || undefined })}>
+        <SelectField value={turn.style && model.styles.includes(turn.style) ? turn.style : ''} onChange={event => onChange({ style: event.target.value || undefined })}>
           <option value="">Default delivery</option>
           {model.styles.map(style => <option value={style} key={style}>{style}</option>)}
-        </select>
+        </SelectField>
       </label>}
     </div>
     <label className="voice-field">

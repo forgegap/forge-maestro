@@ -1,4 +1,5 @@
 import type { Model } from '../contracts'
+import { SelectField } from '../ui/SelectField'
 import './voice.css'
 
 const qwenLanguages = [
@@ -20,8 +21,8 @@ export function VoiceLanguageField({ model, value, onChange, disabled }: {
   const languages = model?.engine === 'qwen' ? qwenLanguages : ['English']
   return <label className="voice-field">
     Language
-    <select className="field" value={supportedVoiceLanguage(model, value)} disabled={disabled} onChange={event => onChange(event.target.value)}>
+    <SelectField value={supportedVoiceLanguage(model, value)} disabled={disabled} onChange={event => onChange(event.target.value)}>
       {languages.map(language => <option key={language} value={language.toLowerCase()}>{language}</option>)}
-    </select>
+    </SelectField>
   </label>
 }

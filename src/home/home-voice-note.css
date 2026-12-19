@@ -103,7 +103,8 @@
   gap: 9px;
   min-height: 47px;
   max-width: 100%;
-  padding: 4px 11px 4px 5px;
+  padding-block: 4px;
+  padding-inline: 5px calc(var(--select-chevron-inset) - 1px);
   border: 1px solid var(--rule);
   border-radius: 999px;
   text-align: start;
