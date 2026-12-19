@@ -6,12 +6,14 @@ const { pathToFileURL } = require('node:url')
 const { Studio } = require('./studio.cjs')
 const { checkDeviceReadiness } = require('./device.cjs')
 const { AUDIO_FORMATS, exportAudio } = require('./audio-export.cjs')
+const { createSoundReview } = require('./sound-review.cjs')
 
 const smoke = process.env.MAESTRO_SMOKE === '1'
 const index = path.join(__dirname, '..', 'dist', 'index.html')
 const packagedUrl = pathToFileURL(index)
 let window = null
 let studio
+let soundReview
 let shuttingDown = false
 
 function resolveRenderer() {
@@ -51,6 +53,7 @@ function registerIpc(renderer) {
     setRecordingLevel: (args) => studio.setRecordingLevel(args),
     saveClip: (args) => studio.saveClip(args),
     getClip: (args) => studio.getClip(args),
+    checkTakeSounds: (args) => soundReview.check(args),
     getDeviceReadiness: ({ engine }) => deviceReadiness(engine),
     startPreparation: async ({ engine }) => {
       const report = await deviceReadiness(engine)
@@ -161,7 +164,10 @@ async function createWindow(renderer) {
   nextWindow.webContents.on('will-redirect', blockNavigation)
   nextWindow.webContents.on('will-attach-webview', (event) => event.preventDefault())
   nextWindow.on('closed', () => {
-    if (window === nextWindow) window = null
+    if (window === nextWindow) {
+      window = null
+      void soundReview.close()
+    }
   })
 
   await nextWindow.loadURL(renderer.href)
@@ -219,6 +225,7 @@ if (!app.requestSingleInstanceLock()) {
       runner: path.join(resources, 'runners', 'runner.py'),
       resources,
     })
+    soundReview = createSoundReview(studio)
     studio.on('change', sendState)
     studio.on('storage-error', (error) => console.error('Could not save ForgeMaestro activity.', error))
     registerIpc(renderer)
@@ -236,7 +243,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (shuttingDown || !studio) return
     event.preventDefault()
-    studio.close().catch((error) => console.error(error)).finally(() => {
+    Promise.all([studio.close(), soundReview.close()]).catch((error) => console.error(error)).finally(() => {
       shuttingDown = true
       app.quit()
     })

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('maestro', {
   setRecordingLevel: send('setRecordingLevel'),
   saveClip: send('saveClip'),
   getClip: sendBytes('getClip'),
+  checkTakeSounds: send('checkTakeSounds'),
   getDeviceReadiness: send('getDeviceReadiness'),
   startPreparation: send('startPreparation'),
   startTraining: send('startTraining'),

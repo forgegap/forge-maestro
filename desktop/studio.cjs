@@ -382,12 +382,16 @@ class Studio extends EventEmitter {
     return { ...clip }
   }
 
-  getClip({ projectId, promptId }) {
+  clipPath({ projectId, promptId }) {
     const project = this.#project(projectId)
     const id = identifier(promptId)
     if (!project.clips.some((clip) => clip.id === id)) throw new Error('This take has not been recorded.')
     const directory = this.#clipDirectory(project.id)
-    return readAudio(audioPath(directory, path.join(directory, `${id}.wav`), MAX_CLIP_BYTES))
+    return audioPath(directory, path.join(directory, `${id}.wav`), MAX_CLIP_BYTES)
+  }
+
+  getClip(input) {
+    return readAudio(this.clipPath(input))
   }
 
   saveVoiceProfile({ modelId, name, labels }) {
