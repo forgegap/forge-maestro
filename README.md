@@ -4,9 +4,14 @@ ForgeMaestro is a desktop studio for training and using your own text-to-speech 
 
 ## Install or build
 
-Download the Apple Silicon Mac or Windows x64 build from [Releases](https://github.com/mustro-ai/forge-maestro/releases) when a build is available. On Mac, open the DMG and move ForgeMaestro to Applications. On Windows, extract the ZIP and open `ForgeMaestro.exe`. The Mac build is ad hoc signed and the Windows build is unsigned.
+- [Download for Mac (Apple Silicon)](https://github.com/mustro-ai/forge-maestro/releases/latest/download/ForgeMaestro-mac-arm64.dmg). Open the DMG and drag ForgeMaestro to Applications.
+- [Download for Windows (x64)](https://github.com/mustro-ai/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.exe). Run the installer to install ForgeMaestro for your Windows account. For the portable version, download the Windows ZIP from [Releases](https://github.com/mustro-ai/forge-maestro/releases), extract it and open `ForgeMaestro.exe`.
 
-To build on an Apple Silicon Mac, use Node.js 22.12 or newer and pnpm 10.
+You can also find the downloads on the [ForgeGap product page](https://forgegap.ai/maestro).
+
+### Build from source
+
+Use Node.js 22.12 or newer and pnpm 10. On an Apple Silicon Mac, run:
 
 ```bash
 git clone https://github.com/mustro-ai/forge-maestro.git
@@ -15,7 +20,7 @@ pnpm install --frozen-lockfile
 pnpm package:mac
 ```
 
-On Windows x64, run `pnpm package:win` in place of `pnpm package:mac`. Artifacts are written to `release/`. Packaged builds include uv. See [Contributing](CONTRIBUTING.md) for a development setup.
+On Windows x64, run `pnpm package:win` in place of `pnpm package:mac` to build the per-user setup EXE and portable ZIP. The Mac command builds a DMG and ZIP. Both commands write to `release/` and bundle uv. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
 
 The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional background sound check and non-WAV export can need separate first-use downloads.
 
