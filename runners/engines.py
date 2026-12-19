@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import csv
 import json
+from math import gcd
 import os
 from pathlib import Path
 import re
@@ -121,6 +122,29 @@ def save_wave(work, audio, sample_rate):
     return str(filename)
 
 
+def normalize_qwen_recordings(clips, work):
+    import numpy as np
+    import soundfile as sf
+    from scipy.signal import resample_poly
+
+    target_rate = 24000
+    directory = work / "wav24k"
+    directory.mkdir(exist_ok=True)
+    normalized = []
+    for index, clip in enumerate(clips):
+        samples, source_rate = sf.read(clip["path"], dtype="float32", always_2d=True)
+        if samples.size == 0 or not np.all(np.isfinite(samples)):
+            raise ValueError(f"Recording {index + 1} contains invalid audio.")
+        mono = samples.mean(axis=1)
+        if source_rate != target_rate:
+            factor = gcd(source_rate, target_rate)
+            mono = resample_poly(mono, target_rate // factor, source_rate // factor)
+        path = directory / f"{index + 1:04d}.wav"
+        sf.write(path, mono, target_rate, subtype="PCM_16")
+        normalized.append({**clip, "path": str(path)})
+    return normalized
+
+
 def qwen_train(request):
     from qwen_tts import Qwen3TTSTokenizer
 
@@ -129,7 +153,8 @@ def qwen_train(request):
         "*.json", "*.txt", "*.safetensors", "speech_tokenizer/*",
     ])
     trainer = source_for(request) / "finetune" / "sft.py"
-    clips = request["clips"]
+    progress("Preparing 24 kHz recordings", 0.02)
+    clips = normalize_qwen_recordings(request["clips"], work)
     speaker = safe_speaker(request["speakerName"])
     reference = choose_reference(clips)
     prepared = work / "dataset.jsonl"
