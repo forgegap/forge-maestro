@@ -1,4 +1,4 @@
-export type Prompt = { id: string; text: string; style: string; cue?: string; direction?: string };
+export type Prompt = { id: string; text: string; style: string; cue?: string; direction?: string; coverage?: string };
 export type RecordingLevel = "quick" | "balanced" | "quality";
 
 export const referencePrompts: Prompt[] = [
@@ -252,7 +252,7 @@ export function promptsForLevel(level: RecordingLevel): Prompt[] {
   ));
 }
 
-export const evaluationPrompts: Prompt[] = [
+const sentenceEvaluationPrompts: Prompt[] = [
   { id: "T001", text: "I'm going to make tea. Would you like a cup while we wait?", style: "Neutral" },
   { id: "T002", text: "I'll bring the spare cable, the little tripod and a roll of tape.", style: "Neutral" },
   { id: "T003", text: "There was just enough light to see the last step down to the dock.", style: "Neutral" },
@@ -279,4 +279,133 @@ export const evaluationPrompts: Prompt[] = [
   { id: "T024", text: "", style: "Neutral", cue: "Write an unseen sentence that combines a code, a number and a technical term you use." },
 ];
 
-export const recordingPrompts = [...trainingPrompts, ...referencePrompts, ...expressionPrompts];
+export const longFormPrompts: Prompt[] = [
+  {
+    id: "L001", style: "Storytelling", coverage: "Suspense",
+    text: "The rain had stopped, but every leaf was still dripping when I heard three taps on the back door. I waited. The taps came again, closer together this time, and then a small voice asked if the library was still open.",
+    direction: "Leave a beat after “I waited.” Let the final question break the tension.",
+  },
+  {
+    id: "L002", style: "Explainer", coverage: "Step-by-step instructions",
+    text: "Start by laying the narrow strip flat against the edge of the table. When both marks line up, fold the strip once and press the crease with your thumb. Check the corners before you cut. If they match, the rest should fit.",
+    direction: "Speak as if showing someone the steps in person. Give each instruction time to land.",
+  },
+  {
+    id: "L003", style: "Conversation", coverage: "Questions and replies",
+    text: "Did you ever take the night train to Brighton? I thought it would be quiet, but the man across from me unpacked a whole birthday cake. He offered me a slice. What was I supposed to say? Of course I said yes.",
+    direction: "Ask the first question naturally and let a smile come through in the reply.",
+  },
+  {
+    id: "L004", style: "Storytelling", coverage: "Long sentence",
+    text: "By the time the last blue boat had slipped under the bridge and the lights on the far side of the river began to blink, the people waiting by the gate had stopped checking their watches and started telling stories about the town they had grown up in.",
+    direction: "Keep the sentence moving. Take a light breath at the comma if you need one.",
+  },
+  {
+    id: "L005", style: "Explainer", coverage: "Numbers and units",
+    text: "Your parcel weighs two point seven kilograms, so the first label is too small for this shipment. Use the one marked zone twelve and leave five millimetres of space around the barcode. The scanner needs that white border to find the code on the first pass.",
+    direction: "Say the measurements clearly at your usual pace. Stress the word “white” at the end.",
+  },
+  {
+    id: "L006", style: "Conversation", coverage: "Correction and emphasis",
+    text: "I know I said Friday, but I meant next Friday, the one after the school concert. Can we move the reservation? If they only have the early table, that's fine with me. I'd rather eat early than spend another week trying to agree.",
+    direction: "Give “next Friday” a small lift, then settle back into your everyday voice.",
+  },
+  {
+    id: "L007", style: "Storytelling", coverage: "Quiet delivery",
+    text: "When Mina opened the tin, she found a key, a dried orange peel and a photograph curled at the edges. She could just make out the face in the picture. It was her father, sitting at the piano long before she was born.",
+    direction: "Speak quietly while staying fully voiced. Pause briefly before the last sentence.",
+  },
+  {
+    id: "L008", style: "Explainer", coverage: "Contrast and emphasis",
+    text: "A backup is a separate copy you can go back to. A shared folder works differently. When you change a file there, everyone sees the new version, even if the change was a mistake. For anything you need to keep, make a backup too.",
+    direction: "Make the contrast between the first two sentences clear with a small change in emphasis.",
+  },
+  {
+    id: "L009", style: "Conversation", coverage: "Interrupted thought",
+    text: "I was going to bring the big umbrella, actually, hang on. Is that blue one yours? I thought it belonged to the neighbors. Take it with you. I can make it home before the rain.",
+    direction: "Let the first thought trail off, then give the question a fresh start.",
+  },
+  {
+    id: "L010", style: "Storytelling", coverage: "Reassurance and dialogue",
+    text: "The boy held the cracked cup with both hands. His aunt pulled out the chair beside her and said, “Sit here a minute. There’s room.” He set the cup on the table. For the first time that afternoon he looked up and smiled.",
+    direction: "Soften the aunt's words without changing your voice. Leave a gentle pause after “There’s room.”",
+  },
+  {
+    id: "L011", style: "Explainer", coverage: "Long sentence",
+    text: "If the battery keeps losing power after you turn off the display and disconnect everything plugged into the back, make a note of how long it takes to run down so the repair team can compare that number with a fully charged unit.",
+    direction: "Let the first clause set up the instruction. Keep the ending steady without rushing.",
+  },
+  {
+    id: "L012", style: "Conversation", coverage: "Excitement and relief",
+    text: "Wow, you found the original! I thought we were going to have to draw it all over again from that blurry photo. Wait, does it still have the little star in the corner? Oh, good. I remember that part.",
+    direction: "Let “Wow” lift quickly. Leave a beat before the relief in “Oh, good.”",
+  },
+  {
+    id: "L013", style: "Storytelling", coverage: "Names and places",
+    text: "We met at the bakery on the corner, where Imani was already wrapping the last warm loaf for her trip. She had planned to go straight to Rouen, but when her cousin Léa called from Lyon, she changed her ticket on the spot.",
+    direction: "Use your natural pronunciations. Let the change of plan arrive as part of the story.",
+  },
+  {
+    id: "L014", style: "Explainer", coverage: "Parenthetical aside",
+    text: "When you plant the seedlings, leave a hand's width between the stems. That spare space, even if it looks wasteful now, gives the leaves room to spread. If the soil is dry the next morning, water the roots and leave the leaves alone.",
+    direction: "Make the aside a little lighter, then return to your instructional pace.",
+  },
+  {
+    id: "L015", style: "Conversation", coverage: "Hesitation and restart",
+    text: "Could we leave the radio off for a while? The interview went well, I think, but I'm still replaying the last question in my head. Give me a second. Right. Could you tell me what you heard when I got to the ending?",
+    direction: "Pause after “Give me a second.” Then ask the last question as if you're ready to listen.",
+  },
+  {
+    id: "L016", style: "Storytelling", coverage: "Pace and lists",
+    text: "In the bottom drawer we found string, spare hinges, a marble the color of honey and a stack of letters tied with green thread. We took the letters upstairs. The youngest of us brought the marble too, although nobody noticed until much later.",
+    direction: "Give the list room, then change pace slightly when you move the story upstairs.",
+  },
+  {
+    id: "L017", style: "Explainer", coverage: "Abbreviations and times",
+    text: "The evening train leaves at six forty-five p.m. from platform B, right past the ticket machines. If your GPS takes you to the north lot, walk around the building instead of crossing the tracks. The south entrance stays open until the last train.",
+    direction: "Read the letters individually. Make the time easy to catch on a first listen.",
+  },
+  {
+    id: "L018", style: "Conversation", coverage: "Long sentence",
+    text: "I would have called when I got to the station, but the announcement said our train had moved to another platform, so I grabbed both bags and ran all the way across the bridge before I realized the message was for a different train.",
+    direction: "Sound like you're telling a friend what happened. Let the last clause carry the punch line.",
+  },
+];
+
+// These passages are for listening tests. Saved takes with T IDs are excluded from training.
+export const longFormEvaluationPrompts: Prompt[] = [
+  {
+    id: "T025", style: "Storytelling", coverage: "Suspense and pause",
+    text: "At the end of the railway path, there was a bench that seemed too clean for the woods around it. A paper bag sat on the seat. I could smell warm bread, but there was nobody in sight when I turned to look.",
+    direction: "Let the middle sentence settle before continuing.",
+  },
+  {
+    id: "T026", style: "Explainer", coverage: "Numbers and names",
+    text: "The walking tour leaves the visitor center at nine fifteen a.m. Follow the signs for the Alvar Bridge, then meet Soraya beside the third lamp. If you reach the ferry stop, you've walked about two hundred metres past the entrance.",
+    direction: "Speak clearly and at an even pace. Record how you pronounce the names in your own voice.",
+  },
+  {
+    id: "T027", style: "Conversation", coverage: "Questions and relief",
+    text: "Wait, was it your dog that barked when the delivery arrived? I thought someone had knocked on the window. Oh, that makes more sense. I nearly went outside in my slippers, and they're the ones with the holes right through both soles.",
+    direction: "Let the realization sound like a natural change in the conversation.",
+  },
+  {
+    id: "T028", style: "Storytelling", coverage: "Long sentence",
+    text: "After the auctioneer folded the list and the last customers drifted into the street, we pulled the dusty cabinet away from the wall and found a bright patch of wallpaper exactly where it had been before anyone in the room was born.",
+    direction: "Leave a small breath at the comma and keep the rest of the sentence connected.",
+  },
+  {
+    id: "T029", style: "Explainer", coverage: "Pauses and emphasis",
+    text: "There are two drawers under the counter. The shallow one will open when you lift the handle, but the deeper one has a catch behind the left corner. Feel for a click. Once you hear it, the drawer should slide out without much force.",
+    direction: "Leave room after “Feel for a click.” Emphasize “left” without raising your voice.",
+  },
+  {
+    id: "T030", style: "Conversation", coverage: "Reassurance and aside",
+    text: "If you want, we can practice the opening together before everyone arrives. I'd forgotten how loud that room gets, even with just a few chairs filled. Try looking at the back wall for the first line. You'll find your pace after that.",
+    direction: "Speak gently and leave enough space for someone to follow the advice.",
+  },
+];
+
+export const evaluationPrompts = [...sentenceEvaluationPrompts, ...longFormEvaluationPrompts];
+
+export const recordingPrompts = [...trainingPrompts, ...referencePrompts, ...expressionPrompts, ...longFormPrompts];
