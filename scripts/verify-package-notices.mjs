@@ -11,6 +11,11 @@ const macOS = process.platform === 'darwin'
 if (!macOS && process.platform !== 'win32') {
   throw new Error('Run package notice verification on macOS or Windows.')
 }
+const args = process.argv.slice(2)
+const dmgOnly = macOS && args.length === 1 && args[0] === '--dmg-only'
+if (args.length && !dmgOnly) {
+  throw new Error('Usage: node scripts/verify-package-notices.mjs [--dmg-only on macOS]')
+}
 
 function run(command, args) {
   execFileSync(command, args, { stdio: ['ignore', 'ignore', 'inherit'] })
@@ -48,9 +53,11 @@ try {
   if (macOS) {
     const resources = join(`${productName}.app`, 'Contents', 'Resources')
     const archive = `${productName}-${version}-mac-arm64`
-    run('ditto', ['-x', '-k', join(release, `${archive}.zip`), unpacked])
-    await verify(join(unpacked, resources), join(unpacked, resources))
-    console.log(`Verified license files in ${archive}.zip`)
+    if (!dmgOnly) {
+      run('ditto', ['-x', '-k', join(release, `${archive}.zip`), unpacked])
+      await verify(join(unpacked, resources), join(unpacked, resources))
+      console.log(`Verified license files in ${archive}.zip`)
+    }
 
     const mount = join(scratch, 'dmg')
     await mkdir(mount)
