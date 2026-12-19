@@ -17,6 +17,10 @@ import zipfile
 
 
 MAX_SCRIPT_LENGTH = 20_000
+QWEN_LANGUAGES = (
+    "Auto", "Chinese", "English", "Japanese", "Korean", "German",
+    "French", "Russian", "Portuguese", "Spanish", "Italian",
+)
 
 
 PLANS = {
@@ -61,13 +65,17 @@ def progress(stage: str, value: float | None = None) -> None:
     output("progress", stage=stage, progress=value)
 
 
-def validate(request: Any, action: str) -> dict:
-    if not isinstance(request, dict) or request.get("engine") not in PLANS:
-        raise ValueError("Select a supported model.")
+def validate_directories(request: dict) -> None:
     for name in ("dataDir", "workDir"):
         if not isinstance(request.get(name), str) or not Path(request[name]).is_absolute():
             raise ValueError(f"{name} must be an absolute path.")
         request[name] = str(Path(request[name]).resolve())
+
+
+def validate(request: Any, action: str) -> dict:
+    if not isinstance(request, dict) or not isinstance(request.get("engine"), str) or request["engine"] not in PLANS:
+        raise ValueError("Select a supported model.")
+    validate_directories(request)
     if action == "train":
         if not isinstance(request.get("speakerName"), str) or not request["speakerName"].strip():
             raise ValueError("Enter a speaker name.")
@@ -90,6 +98,15 @@ def validate(request: Any, action: str) -> dict:
             raise ValueError(f"Enter a script of up to {MAX_SCRIPT_LENGTH:,} characters.")
         if not isinstance(request.get("model"), dict):
             raise ValueError("Choose a trained voice.")
+        style = request.get("style")
+        if style is not None and (not isinstance(style, str) or len(style) > 120 or "\0" in style):
+            raise ValueError("Choose a valid reference style.")
+        language = request.get("language", "English")
+        if request["engine"] == "qwen":
+            if language not in QWEN_LANGUAGES:
+                raise ValueError("Choose a supported Qwen synthesis language.")
+        elif language != "English":
+            raise ValueError("Select English for this voice provider.")
     return request
 
 
@@ -169,7 +186,7 @@ def runtime_for(request: dict) -> Path:
     return python
 
 
-def launch(args, *, cwd=None, env=None, log_progress=None, report_worker=False):
+def launch(args, *, cwd=None, env=None, log_progress=None, report_worker=False, consume=None):
     """Stream stdout and preserve useful failures while leaving termination to the desktop job group."""
     code_lines = []
     child = subprocess.Popen(
@@ -187,7 +204,9 @@ def launch(args, *, cwd=None, env=None, log_progress=None, report_worker=False):
     assert child.stdout is not None
     with child.stdout:
         for line in child.stdout:
-            print(line.rstrip("\r\n"), flush=True)
+            line = line.rstrip("\r\n")
+            if consume is None or not consume(line):
+                print(line, flush=True)
             code_lines.append(line.strip())
             code_lines = code_lines[-16:]
             if report_worker and line.startswith('{"type": "error"'):

@@ -5,6 +5,10 @@ export type AudioFormat = 'wav' | 'mp3' | 'm4a' | 'flac' | 'ogg' | 'opus' | 'aif
 
 export type Use = 'personal' | 'commercial'
 export type Engine = 'qwen' | 'gpt-sovits' | 'f5' | 'csm'
+export type VoiceLabel = { label: string; value: string }
+export type DialogueTurn = { modelId: string; text: string; style?: string; language?: string }
+export type VoiceProfileInput = { modelId: string; name: string; labels: VoiceLabel[] }
+export type VoiceEffectInput = { modelId: string; effect: 'laughs' }
 export type Clip = { id: string; text: string; style: string; durationMs: number }
 export type Project = {
   id: string
@@ -13,12 +17,14 @@ export type Project = {
   engine: Engine
   createdAt: string
   clips: Clip[]
+  labels?: VoiceLabel[]
 }
 export type Job = {
   id: string
   projectId: string
   modelId?: string
   kind: 'training' | 'synthesis'
+  dialogue?: true
   state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   stage: string
   progress: number | null
@@ -27,7 +33,7 @@ export type Job = {
   createdAt: string
   finishedAt?: string
 }
-export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string; styles: string[] }
+export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string; styles: string[]; labels?: VoiceLabel[]; effects?: string[] }
 export type Studio = {
   projects: Project[]
   jobs: Job[]
@@ -36,13 +42,18 @@ export type Studio = {
 }
 export interface Maestro {
   getState(): Promise<Studio>
-  createProject(input: { name: string; use: Use; engine: Engine }): Promise<Project>
+  createProject(input: { name: string; use: Use; engine: Engine; labels?: VoiceLabel[] }): Promise<Project>
   saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<unknown>
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
   getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
   startTraining(input: { projectId: string; epochs: number }): Promise<Job>
   cancelJob(input: { jobId: string }): Promise<unknown>
-  startSynthesis(input: { modelId: string; text: string; style?: string }): Promise<Job>
+  startSynthesis(input: DialogueTurn): Promise<Job>
+  startDialogue(input: { turns: DialogueTurn[] }): Promise<Job>
+  saveVoiceProfile(input: VoiceProfileInput): Promise<unknown>
+  saveVoiceDelivery(input: { modelId: string; name: string; transcript: string; wav: ArrayBuffer }): Promise<unknown>
+  saveVoiceEffect(input: VoiceEffectInput & { wav: ArrayBuffer }): Promise<unknown>
+  getVoiceEffect(input: VoiceEffectInput): Promise<ArrayBuffer | Uint8Array>
   getAudio(input: { jobId: string }): Promise<ArrayBuffer | Uint8Array>
   exportAudio(input: { jobId: string; format: AudioFormat }): Promise<{ name: string; format: AudioFormat } | null>
   revealModel(input: { modelId: string }): Promise<unknown>

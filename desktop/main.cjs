@@ -60,6 +60,11 @@ function registerIpc(renderer) {
     },
     cancelJob: (args) => studio.cancelJob(args),
     startSynthesis: (args) => studio.startSynthesis(args),
+    startDialogue: (args) => studio.startDialogue(args),
+    saveVoiceProfile: (args) => studio.saveVoiceProfile(args),
+    saveVoiceDelivery: (args) => studio.saveVoiceDelivery(args),
+    saveVoiceEffect: (args) => studio.saveVoiceEffect(args),
+    getVoiceEffect: (args) => studio.getVoiceEffect(args),
     getAudio: (args) => studio.getAudio(args),
     exportAudio: async ({ jobId, format }) => {
       if (typeof format !== 'string' || !Object.hasOwn(AUDIO_FORMATS, format)) {

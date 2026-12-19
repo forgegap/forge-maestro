@@ -12,6 +12,8 @@ Forge Maestro’s first-party code is available under the Apache License 2.0. Th
 | [React, React DOM and Scheduler](https://github.com/facebook/react) | MIT. The identical full license for these packages is reproduced below. |
 | [Lucide React](https://github.com/lucide-icons/lucide) | ISC with MIT notices for Feather-derived icons. The full package license is reproduced below. |
 
+The packaged uv license texts cover uv itself. Its pinned source tree records the Rust dependencies, and Astral tracks a request for consolidated binary dependency notices. [uv 0.11.24 dependency lockfile](https://github.com/astral-sh/uv/blob/0.11.24/Cargo.lock) · [Upstream notice discussion](https://github.com/astral-sh/uv/issues/17035)
+
 ## Downloaded during setup or use
 
 - Training code, Python dependencies, models and tokenizers download from their upstream releases. Their source and weight terms are documented in the [model and tokenizer notes](https://github.com/mustro-ai/forge-maestro/blob/main/runners/README.md).

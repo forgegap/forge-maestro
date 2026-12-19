@@ -20,7 +20,7 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 1. Choose personal or commercial use and select a base model. Review the device check, then name the voice project.
 2. In Record, choose a prompt and allow microphone access. Hands-free mode waits for speech followed by silence, saves the take and advances. You can advance manually, pause, return to a previous take, play it back or replace it. The recording corpus includes delivery cues and a separate held-out playback set.
 3. Open Training. The app checks platform support, local storage, RAM, the compute device and the runtime launcher. Resolve any blockers and start a run. The app downloads the pinned releases, prepares recordings and shows progress. A failed or interrupted run retains its log and your original takes.
-4. Open Voice library and select a checkpoint. Paste a script or import a UTF-8 text or Markdown file, up to 20,000 characters. Generate audio, review it and choose an export format. The app supports WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM and AAC. The first export in a format other than WAV can download a local conversion runtime. GPT-SoVITS, F5 and Sesame use a matching recorded delivery when available. Qwen uses the voice’s learned delivery. For unusual names and words, record their natural pronunciation in the editable prompts and try a phonetic spelling in playback if needed.
+4. Open Voice library and select a checkpoint. Use the same audition sample across checkpoints to compare how they sound.
 
 | Model | License | Training route |
 | --- | --- | --- |
@@ -30,6 +30,16 @@ Use `pnpm package:win` for a portable Windows x64 ZIP. The packages include a ve
 | Sesame CSM-1B | Apache 2.0 base | Apple Silicon only, using MLX |
 
 Start with Qwen on Apple Silicon. Record clean speech and compare the same held-out lines across candidate checkpoints before committing to one. See [runner notes](runners/README.md) for the pinned sources, device choices and verification status.
+
+## Audition and produce audio
+
+- In **Voice profile**, edit a saved voice’s name and optional label/value pairs, such as **Accent / Chicago**. Try the conversation, narration, announcement and pronunciation samples to audition the voice.
+- For one voice, paste a script or import a UTF-8 text or Markdown file. For multiple voices, open **Dialogue**, choose a saved voice for each turn and order the turns before generating. Export the result as WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The first export in a format other than WAV can download a local conversion runtime.
+- Insert `[pause]` for a short silence. Import a laugh WAV in the voice’s profile and insert `[laughs]` to play that recording at the cue.
+- GPT-SoVITS, F5 and Sesame can change delivery within a script. Use a cue for a saved reference, or open **Add a delivery** in the voice profile and import a 3 to 10 second reference WAV with its transcript. Give the reference a name you can insert as a cue. Qwen uses its learned delivery.
+- For Qwen, choose **Language** when generating audio and enter the script in that language. The setting guides synthesis. The original training prompts are in English, and voice profile labels are independent of the synthesis language. Supply your own translation when needed.
+
+For unusual names and words, record their natural pronunciation in the editable training prompts and try a phonetic spelling in playback if needed. Scripts support up to 20,000 characters.
 
 ## License
 

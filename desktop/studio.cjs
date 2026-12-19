@@ -1,6 +1,6 @@
 const { EventEmitter } = require('node:events')
 const { spawn } = require('node:child_process')
-const { randomUUID } = require('node:crypto')
+const { createHash, randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')
@@ -11,6 +11,14 @@ const CATALOG = new Set(['qwen', 'gpt-sovits', 'f5', 'csm'])
 const MAX_CLIP_BYTES = 24 * 1024 * 1024
 const MAX_AUDIO_BYTES = 192 * 1024 * 1024
 const MAX_SCRIPT_CHARS = 20_000
+const MAX_TURNS = 40
+const MAX_SCENE_PARTS = 200
+const MAX_EFFECT_BYTES = 8 * 1024 * 1024
+const SCRIPT_CUE = /\[([^\[\]\r\n]+)\]/g
+const LANGUAGES = new Map([
+  'Auto', 'English', 'Chinese', 'Japanese', 'Korean', 'German', 'French',
+  'Russian', 'Portuguese', 'Spanish', 'Italian',
+].map((language) => [language.toLowerCase(), language]))
 const LOG_LIMIT = 100
 const TERMINATE_AFTER_MS = 1500
 
@@ -45,6 +53,64 @@ function string(value, name, maxLength) {
     throw new Error(`Enter a valid ${name}.`)
   }
   return value.trim()
+}
+
+function voiceLabels(input) {
+  if (!Array.isArray(input) || input.length > 8) throw new Error('Add at most 8 voice labels.')
+  const labels = input.map((entry) => ({
+    label: string(entry?.label, 'label name', 40),
+    value: string(entry?.value, 'label value', 80),
+  }))
+  if (new Set(labels.map(({ label }) => label.toLowerCase())).size !== labels.length) {
+    throw new Error('Give each voice label a different name.')
+  }
+  return labels
+}
+
+function wavBytes(wav, maxBytes) {
+  if (!(wav instanceof ArrayBuffer) && !ArrayBuffer.isView(wav)) throw new Error('Record or import a WAV file before saving.')
+  if (wav.byteLength > maxBytes) throw new Error('This recording is too large to save as one take.')
+  return wav instanceof ArrayBuffer ? Buffer.from(wav) : Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength)
+}
+
+function languageFor(engine, input = 'English') {
+  const language = LANGUAGES.get(string(input, 'language', 20).toLowerCase())
+  if (!language || (engine !== 'qwen' && language !== 'English')) {
+    throw new Error('Choose a language supported by this voice. This release offers more synthesis languages with Qwen.')
+  }
+  return language
+}
+
+function styleFor(model, input) {
+  const style = string(input, 'delivery cue', 120).toLowerCase().replace(/\s+/g, ' ')
+  if (style === 'default') return undefined
+  const references = model.descriptor.references ?? {}
+  if (Object.hasOwn(references, style)) return style
+  if (style === 'neutral') return undefined
+  throw new Error(`${model.name} has no saved delivery for [${style}]. Choose one of its recorded deliveries.`)
+}
+
+function parseTurn(model, text, language, initialStyle) {
+  const cues = text.matchAll(SCRIPT_CUE)
+  const parts = []
+  let style = initialStyle
+  let position = 0
+  function speak(words) {
+    if (!words.trim()) return
+    parts.push({ kind: 'speech', text: words.trim(), engine: model.engine, model: model.descriptor, language, ...(style ? { style } : {}) })
+  }
+  for (const cue of cues) {
+    speak(text.slice(position, cue.index))
+    position = cue.index + cue[0].length
+    const name = string(cue[1], 'script cue', 120).toLowerCase().replace(/\s+/g, ' ')
+    if (name === 'pause') parts.push({ kind: 'pause' })
+    else if (name === 'laughs') {
+      if (!model.effects?.includes(name)) throw new Error(`Import a laugh WAV for ${model.name} before using [laughs].`)
+      parts.push({ kind: 'effect', model, effect: name })
+    } else style = styleFor(model, name)
+  }
+  speak(text.slice(position))
+  return parts
 }
 
 function identifier(value) {
@@ -232,11 +298,14 @@ class Studio extends EventEmitter {
   getState() {
     const projects = this.#state.projects.map(({ clips, ...project }) => ({
       ...project,
+      labels: (project.labels ?? []).map((label) => ({ ...label })),
       clips: clips.map(({ ...clip }) => clip),
     }))
     const jobs = this.#state.jobs.map(({ audioPath, logs, ...job }) => ({ ...job, logs: logs.slice() }))
     const models = this.#state.models.map(({ descriptor, jobId, ...model }) => ({
       ...model,
+      labels: (model.labels ?? []).map((label) => ({ ...label })),
+      effects: (model.effects ?? []).slice(),
       styles: Object.keys(descriptor.references ?? {}),
     }))
     return { projects, jobs, models, runtime: { ...this.runtime } }
@@ -271,14 +340,14 @@ class Studio extends EventEmitter {
     return path.join(this.directory, 'projects', identifier(projectId), 'clips')
   }
 
-  createProject({ name, use, engine }) {
+  createProject({ name, use, engine, labels = [] }) {
     if (!['personal', 'commercial'].includes(use) || !CATALOG.has(engine)) {
       throw new Error('Choose a valid use and model.')
     }
     if (use === 'commercial' && engine === 'f5') {
       throw new Error('F5-TTS v1 Base is available for personal use only.')
     }
-    const project = { id: randomUUID(), name: string(name, 'project name', 80), use, engine, createdAt: clock(), clips: [] }
+    const project = { id: randomUUID(), name: string(name, 'project name', 80), use, engine, labels: voiceLabels(labels), createdAt: clock(), clips: [] }
     this.#state.projects.unshift(project)
     this.#persist()
     return this.getState().projects[0]
@@ -287,9 +356,7 @@ class Studio extends EventEmitter {
   saveClip({ projectId, promptId, text, style, wav }) {
     const project = this.#project(projectId)
     const id = identifier(promptId)
-    if (!(wav instanceof ArrayBuffer) && !ArrayBuffer.isView(wav)) throw new Error('Record a WAV file before saving.')
-    if (wav.byteLength > MAX_CLIP_BYTES) throw new Error('This recording is too large to save as one take.')
-    const bytes = wav instanceof ArrayBuffer ? Buffer.from(wav) : Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength)
+    const bytes = wavBytes(wav, MAX_CLIP_BYTES)
     const clip = {
       id,
       text: string(text, 'transcript', 4000),
@@ -311,6 +378,68 @@ class Studio extends EventEmitter {
     if (!project.clips.some((clip) => clip.id === id)) throw new Error('This take has not been recorded.')
     const directory = this.#clipDirectory(project.id)
     return readAudio(audioPath(directory, path.join(directory, `${id}.wav`), MAX_CLIP_BYTES))
+  }
+
+  saveVoiceProfile({ modelId, name, labels }) {
+    const model = this.#model(modelId)
+    const profile = { name: string(name, 'voice name', 80), labels: voiceLabels(labels) }
+    Object.assign(model, profile)
+    this.#persist()
+    return { id: model.id, ...profile }
+  }
+
+  #effectFile(model, effect, create = false) {
+    if (effect !== 'laughs') throw new Error('Choose a supported sound cue.')
+    const jobRoot = this.#jobDirectory(model.jobId)
+    const directory = path.join(jobRoot, 'voice-effects')
+    if (create) privateDirectory(directory)
+    const resolved = pathInside(jobRoot, directory)
+    return { directory: resolved, file: path.join(resolved, `${effect}.wav`) }
+  }
+
+  saveVoiceEffect({ modelId, effect, wav }) {
+    const model = this.#model(modelId)
+    const bytes = wavBytes(wav, MAX_EFFECT_BYTES)
+    const durationMs = readWavDuration(bytes)
+    if (durationMs < 100 || durationMs > 15_000) throw new Error('Choose a laugh clip from 0.1 to 15 seconds long.')
+    const { file } = this.#effectFile(model, effect, true)
+    atomicWrite(file, bytes)
+    model.effects = Array.from(new Set([...(model.effects ?? []), effect]))
+    this.#persist()
+    return { effect, durationMs }
+  }
+
+  getVoiceEffect({ modelId, effect }) {
+    const model = this.#model(modelId)
+    if (!model.effects?.includes(effect)) throw new Error('This voice has no saved clip for that cue.')
+    const { directory, file } = this.#effectFile(model, effect)
+    return readAudio(audioPath(directory, file, MAX_EFFECT_BYTES))
+  }
+
+  saveVoiceDelivery({ modelId, name, transcript, wav }) {
+    const model = this.#model(modelId)
+    if (model.engine === 'qwen') throw new Error('Qwen voices in this version do not use delivery reference clips.')
+    if (this.#active) throw new Error('Wait for the current job to finish before changing a delivery.')
+    const style = string(name, 'cue name', 40).toLowerCase().replace(/\s+/g, ' ')
+    if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} '’-]*$/u.test(style) || ['pause', 'laughs', 'default'].includes(style)) {
+      throw new Error('Use a cue name such as “quiet narrator”. Pause, laughs and default are built in.')
+    }
+    const text = string(transcript, 'spoken transcript', 4000)
+    const bytes = wavBytes(wav, MAX_EFFECT_BYTES)
+    const durationMs = readWavDuration(bytes)
+    if (durationMs < 3000 || durationMs > 10000) throw new Error('Choose a delivery clip from 3 to 10 seconds long.')
+    const references = model.descriptor.references ?? {}
+    if (!Object.hasOwn(references, style) && Object.keys(references).length >= 64) {
+      throw new Error('This voice has reached its 64-delivery limit. Replace an existing delivery by using its name.')
+    }
+    const jobRoot = this.#jobDirectory(model.jobId)
+    const directory = pathInside(jobRoot, privateDirectory(path.join(jobRoot, 'custom-deliveries')))
+    const stem = createHash('sha256').update(style).digest('hex')
+    const file = path.join(directory, stem + '.wav')
+    atomicWrite(file, bytes)
+    model.descriptor.references = { ...references, [style]: { path: file, text } }
+    this.#persist()
+    return { name: style, durationMs }
   }
 
   #prepareJob(projectId, kind, modelId) {
@@ -367,19 +496,71 @@ class Studio extends EventEmitter {
     return this.getState().jobs.find(({ id }) => id === job.id)
   }
 
-  startSynthesis({ modelId, text, style }) {
+  startSynthesis({ modelId, text, style, language }) {
     const model = this.#model(modelId)
     const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
     const requestedStyle = style ? string(style, 'style', 120) : undefined
+    const requestedLanguage = languageFor(model.engine, language)
+    if (requestedText.search(SCRIPT_CUE) !== -1) {
+      return this.#compose(model, parseTurn(model, requestedText, requestedLanguage, requestedStyle ? styleFor(model, requestedStyle) : undefined), false)
+    }
     const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', model.id)
     this.#run(job, 'synthesize', workDir, {
       engine: model.engine,
       dataDir: this.dataDir,
       workDir,
       text: requestedText,
+      language: requestedLanguage,
       ...(requestedStyle ? { style: requestedStyle } : {}),
       model: model.descriptor,
     })
+    return this.getState().jobs.find(({ id }) => id === job.id)
+  }
+
+  startDialogue({ turns }) {
+    if (!Array.isArray(turns) || turns.length < 1 || turns.length > MAX_TURNS) {
+      throw new Error(`Add between 1 and ${MAX_TURNS} speaker turns.`)
+    }
+    let total = 0
+    let firstModel
+    const parts = turns.flatMap((turn) => {
+      const model = this.#model(turn?.modelId)
+      firstModel ??= model
+      const text = string(turn.text, 'speaker text', MAX_SCRIPT_CHARS)
+      total += turn.text.length
+      if (total > MAX_SCRIPT_CHARS) throw new Error('Keep the full script within 20,000 characters.')
+      const language = languageFor(model.engine, turn.language)
+      const style = turn.style ? styleFor(model, turn.style) : undefined
+      return parseTurn(model, text, language, style)
+    })
+    return this.#compose(firstModel, parts, true)
+  }
+
+  #compose(model, parts, isDialogue) {
+    if (parts.length > MAX_SCENE_PARTS) throw new Error('Use no more than 200 spoken passages and cues.')
+    if (!parts.some(({ kind }) => kind === 'speech')) throw new Error('Add words for a voice to read.')
+    const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', isDialogue ? undefined : model.id)
+    if (isDialogue) job.dialogue = true
+    const snapshots = new Map()
+    let requestParts
+    try {
+      requestParts = parts.map((part) => {
+        if (part.kind !== 'effect') return part
+        const key = `${part.model.id}-${part.effect}`
+        if (!snapshots.has(key)) {
+          const { directory, file } = this.#effectFile(part.model, part.effect)
+          const source = audioPath(directory, file, MAX_EFFECT_BYTES)
+          const destination = path.join(privateDirectory(path.join(workDir, 'effects')), `${key}.wav`)
+          fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL)
+          snapshots.set(key, destination)
+        }
+        return { kind: 'effect', audioPath: snapshots.get(key) }
+      })
+    } catch (error) {
+      fs.rmSync(workDir, { recursive: true, force: true })
+      throw error
+    }
+    this.#run(job, 'compose', workDir, { dataDir: this.dataDir, workDir, parts: requestParts })
     return this.getState().jobs.find(({ id }) => id === job.id)
   }
 
@@ -475,7 +656,7 @@ class Studio extends EventEmitter {
           const descriptor = active.result.model
           const project = this.#project(job.projectId)
           validateModel(project.engine, descriptor, workDir, this.dataDir)
-          const model = { id: randomUUID(), projectId: project.id, engine: project.engine, name: project.name, createdAt: clock(), jobId: job.id, descriptor }
+          const model = { id: randomUUID(), projectId: project.id, engine: project.engine, name: project.name, labels: project.labels ?? [], createdAt: clock(), jobId: job.id, descriptor }
           job.modelId = model.id
           this.#state.models.unshift(model)
         } else {

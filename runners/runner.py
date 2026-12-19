@@ -11,12 +11,18 @@ from runtime import launch, output, runtime_for, validate
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["train", "synthesize"])
+    parser.add_argument("action", choices=["train", "synthesize", "compose"])
     parser.add_argument("--request", required=True, type=Path)
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        request = validate(json.loads(args.request.read_text(encoding="utf-8")), args.action)
+        request = json.loads(args.request.read_text(encoding="utf-8"))
+        if args.action == "compose":
+            from composition import compose
+
+            output("result", audioPath=compose(request, Path(__file__).resolve()))
+            return
+        request = validate(request, args.action)
         if args.worker:
             from engines import execute
 

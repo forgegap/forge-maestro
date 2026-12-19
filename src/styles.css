@@ -215,3 +215,6 @@ progress:indeterminate::-webkit-progress-bar{background:transparent}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+.voice-workbench{display:grid;gap:14px;min-width:0}
+.voice-list-label{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}

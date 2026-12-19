@@ -1,27 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, AudioLines, BriefcaseBusiness,
-  Check, ChevronDown, CircleHelp, Download, FileUp, FolderOpen, HardDrive, House, Library, Mic,
+  Check, ChevronDown, CircleHelp, Download, FileUp, FolderOpen, HardDrive, House, Library, MessagesSquare, Mic,
   Monitor, Moon, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { availableEngines, engines, isSupported } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
-import type { AudioFormat, Engine, Job, Model, Studio, Use } from './contracts'
+import type { AudioFormat, Engine, Job, Model, Studio, Use, VoiceLabel } from './contracts'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import { MotionStep } from './ui/MotionStep'
 import { StudioInfo } from './ui/StudioInfo'
+import { AuditionScenarios } from './voice/AuditionScenarios'
+import { DialogueEditor } from './voice/DialogueEditor'
+import { VoiceLanguageField } from './voice/VoiceLanguageField'
+import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
+import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
 import RecordingSession from './recording/RecordingSession'
 import { evaluationPrompts, recordingPrompts } from './recording/corpus'
 
-type Page = 'setup' | 'overview' | 'record' | 'train' | 'library'
+type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue'
 
 const sections = [
   { id: 'overview', title: 'Overview', icon: House },
   { id: 'record', title: 'Record', icon: Mic },
   { id: 'train', title: 'Training', icon: Activity },
   { id: 'library', title: 'Voice library', icon: Library },
+  { id: 'dialogue', title: 'Dialogue', icon: MessagesSquare },
 ] as const
 
 const formatOptions: Record<AudioFormat, string> = {
@@ -106,13 +112,14 @@ function useReadiness(engine: Engine | undefined, enabled: boolean) {
 
 function Setup({ runtime, onCreate, onClose }: {
   runtime: Studio['runtime']
-  onCreate: (settings: { use: Use; name: string; engine: Engine }) => Promise<void>
+  onCreate: (settings: { use: Use; name: string; engine: Engine; labels: VoiceLabel[] }) => Promise<void>
   onClose?: () => void
 }) {
   const [step, setStep] = useState(0)
   const [use, setUse] = useState<Use>('personal')
   const [engine, setEngine] = useState<Engine>('qwen')
   const [name, setName] = useState('')
+  const [labels, setLabels] = useState<VoiceLabel[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const device = useReadiness(engine, step === 2)
@@ -129,7 +136,10 @@ function Setup({ runtime, onCreate, onClose }: {
     setBusy(true)
     setError('')
     try {
-      await onCreate({ use, engine, name: name.trim() })
+      await onCreate({
+        use, engine, name: name.trim(),
+        labels: labels.filter(({ label, value }) => label.trim() || value.trim()),
+      })
     } catch (error) {
       setError(message(error))
       setBusy(false)
@@ -187,8 +197,7 @@ function Setup({ runtime, onCreate, onClose }: {
             <div className="title-line"><h1 tabIndex={-1}>Name your voice</h1><StudioInfo topic="setup" /></div>
             <p className="setup-copy">This is how the project will appear in your studio and voice library.</p>
             <form className="card naming-form" onSubmit={submit}>
-              <label htmlFor="voice-name">Voice name</label>
-              <input id="voice-name" className="field" value={name} onChange={event => setName(event.target.value)} placeholder="My voice" maxLength={64} required />
+              <VoiceProfileFields name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={busy} />
               <div className="naming-meta"><span className="pill">{engines[engine].name} {engines[engine].variant}</span><span className="pill">{use === 'personal' ? 'Personal use' : 'Commercial use'}</span></div>
               {error && <p className="error" role="alert">{error}</p>}
               <button className="button button-primary" disabled={!name.trim() || busy}>{busy ? 'Creating voice project…' : 'Open recording studio'} <ArrowRight size={17} /></button>
@@ -279,13 +288,21 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
 }) {
   const [text, setText] = useState(() => localStorage.getItem('maestro-script-draft') ?? '')
   const [style, setStyle] = useState('')
-  const [audio, setAudio] = useState<{ jobId: string; url: string }>()
+  const [language, setLanguage] = useState('english')
   const [scriptError, setScriptError] = useState('')
   const scriptInput = useRef<HTMLInputElement>(null)
+  const scriptTextarea = useRef<HTMLTextAreaElement>(null)
   const last = state.jobs.find(job => job.kind === 'synthesis' && job.modelId === selected.id)
   const busy = state.jobs.some(isActive)
   const styles = selected.styles
   const tooLong = text.length > MAX_SCRIPT_CHARS
+  const cueIssues = getScriptCueIssues(text, selected)
+
+  async function speak(script: string, outputLanguage = language) {
+    await run(() => window.maestro.startSynthesis({
+      modelId: selected.id, text: script, language: outputLanguage, ...(style ? { style } : {}),
+    }))
+  }
 
   function updateScript(next: string) {
     setText(next)
@@ -311,42 +328,35 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
     }
   }
 
-  useEffect(() => {
-    if (!last || last.state !== 'succeeded') return
-    let alive = true
-    let url = ''
-    window.maestro.getAudio({ jobId: last.id }).then(bytes => {
-      if (!alive) return
-      const data = bytes instanceof Uint8Array ? new Uint8Array(bytes).buffer : bytes
-      url = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }))
-      setAudio({ jobId: last.id, url })
-    }).catch(error => { if (alive) report(error) })
-    return () => { alive = false; if (url) URL.revokeObjectURL(url) }
-  }, [last?.id, last?.state, report])
-
   return <div className="library-layout">
     <section className="model-list" aria-label="Trained voices">
       {models.map(model => <button key={model.id} className={`card voice-select ${selected.id === model.id ? 'chosen' : ''}`} aria-pressed={selected.id === model.id}
         onClick={() => {
           if (selected.id === model.id) return
           setSelected(model)
-          setAudio(undefined)
           setStyle('')
+          setLanguage('english')
         }}>
         <span className="section-icon"><AudioLines size={22} /></span>
-        <span><strong>{model.name}</strong><span>{engines[model.engine].name} · {dateLabel(model.createdAt)}</span></span>
+        <span><strong>{model.name}</strong><span>{engines[model.engine].name} · {dateLabel(model.createdAt)}</span>
+          {model.labels?.[0] && <span className="voice-list-label">{model.labels[0].label} · {model.labels[0].value}</span>}
+        </span>
       </button>)}
     </section>
+    <div className="voice-workbench">
     <section className="card player">
       <div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}</p></div></div>
+      <AuditionScenarios onSelect={sample => { void speak(sample, 'english') }} disabled={busy} />
       <div className="script-toolbar">
         <div className="title-line"><label htmlFor="synthesis-text">Script</label><StudioInfo topic="production" /><StudioInfo topic="pronunciation" /></div>
         <button className="button button-ghost" onClick={() => scriptInput.current?.click()}><FileUp size={16} /> Import script</button>
         <input ref={scriptInput} type="file" accept=".txt,.md,text/plain,text/markdown" aria-label="Import a script file" hidden onChange={event => void importScript(event)} />
       </div>
-      <textarea id="synthesis-text" className="field" value={text} onChange={event => updateScript(event.target.value)} rows={7} placeholder="Paste or write what you want this voice to read" spellCheck aria-describedby="script-length" aria-invalid={tooLong || undefined} />
+      <textarea id="synthesis-text" ref={scriptTextarea} className="field" value={text} onChange={event => updateScript(event.target.value)} rows={7} placeholder="Paste or write what you want this voice to read" spellCheck aria-describedby="script-length" aria-invalid={tooLong || cueIssues.length > 0 || undefined} />
       <p id="script-length" className={tooLong ? 'error script-count' : 'script-count'}>{text.length.toLocaleString()} / {MAX_SCRIPT_CHARS.toLocaleString()} characters</p>
       {scriptError && <p className="error" role="alert">{scriptError}</p>}
+      <ScriptCues model={selected} text={text} onChange={updateScript} textareaRef={scriptTextarea} />
+      <VoiceLanguageField model={selected} value={language} onChange={setLanguage} disabled={busy} />
       {evaluationPrompts.length > 1 && <label className="sample-label">Try a test prompt
         <select className="field" value="" onChange={event => {
           const prompt = evaluationPrompts.find(item => item.id === event.target.value)
@@ -363,15 +373,46 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
         </select>
       </label>}
       <div className="player-actions">
-        <button className="button button-primary" disabled={busy || tooLong || !text.trim()} onClick={() => {
-          void run(() => window.maestro.startSynthesis({ modelId: selected.id, text: text.trim(), ...(style ? { style } : {}) }))
-        }}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
+        <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
         <button className="button button-ghost" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={17} /> Model files</button>
       </div>
-      {last && (isActive(last) || last.state === 'failed') && <JobCard job={last} label="Audio generation" cancel={() => void run(() => window.maestro.cancelJob({ jobId: last.id }))} />}
-      {audio && audio.jobId === last?.id && <AudioResult key={audio.jobId} jobId={audio.jobId} url={audio.url} />}
+      <SpeechResult job={last} run={run} report={report} label="Audio generation" />
     </section>
+    <VoiceProfileEditor model={selected}
+      onSave={input => window.maestro.saveVoiceProfile(input)}
+      onImportEffect={input => window.maestro.saveVoiceEffect(input)}
+      onSaveDelivery={input => window.maestro.saveVoiceDelivery(input)}
+      onPlayEffect={input => window.maestro.getVoiceEffect(input)} />
+    </div>
   </div>
+}
+
+function SpeechResult({ job: last, run, report, label }: {
+  job?: Job
+  run: (action: () => Promise<unknown>) => Promise<void>
+  report: (error: unknown) => void
+  label: string
+}) {
+  const [audio, setAudio] = useState<{ jobId: string; url: string }>()
+  useEffect(() => {
+    if (!last || last.state !== 'succeeded') return
+    let alive = true
+    let url = ''
+    window.maestro.getAudio({ jobId: last.id }).then(bytes => {
+      if (!alive) return
+      const data = bytes instanceof Uint8Array ? new Uint8Array(bytes).buffer : bytes
+      url = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }))
+      setAudio({ jobId: last.id, url })
+    }).catch(error => { if (alive) report(error) })
+    return () => { alive = false; if (url) URL.revokeObjectURL(url) }
+  }, [last?.id, last?.state, report])
+
+  if (!last) return null
+  if (last.state !== 'succeeded') {
+    return <JobCard job={last} label={label} cancel={() => void run(() => window.maestro.cancelJob({ jobId: last.id }))} />
+  }
+  if (audio && audio.jobId === last.id) return <AudioResult key={audio.jobId} jobId={audio.jobId} url={audio.url} />
+  return <p className="muted" role="status">Loading your audio…</p>
 }
 
 export default function App() {
@@ -481,7 +522,7 @@ export default function App() {
       </footer>
     </aside>
     <div className="workspace">
-      <header className="workspace-top drag"><div className="title-line">{sections.find(section => section.id === page)?.title}<StudioInfo topic={page === 'record' ? 'recording' : page === 'train' ? 'training' : page === 'library' ? 'library' : 'setup'} /></div><span><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</span></header>
+      <header className="workspace-top drag"><div className="title-line">{sections.find(section => section.id === page)?.title}<StudioInfo topic={page === 'record' ? 'recording' : page === 'train' ? 'training' : page === 'library' ? 'library' : page === 'dialogue' ? 'dialogue' : 'setup'} /></div><span><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</span></header>
       <main className="workspace-content">
         {error && <div className="alert" role="alert"><CircleHelp size={18} /><span>{error}</span><button className="icon-button" aria-label="Dismiss message" onClick={() => setError('')}><X size={16} /></button></div>}
         {page === 'overview' && project && engine && <>
@@ -523,7 +564,14 @@ export default function App() {
           {selectedModel ? <PlayVoice models={models} selected={selectedModel} setSelected={model => setModelId(model.id)} state={state} run={run} report={onError} /> :
             <Empty icon={<Library size={26} />} title="No trained voices yet" description="Completed checkpoints appear here for playback." action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />}
         </>}
-        {!project && page !== 'library' && <Empty icon={<Mic size={26} />} title="Create a voice project" description="Choose a model and start recording." action={<button className="button button-primary" onClick={() => go('setup')}><Plus size={17} /> New voice</button>} />}
+        {page === 'dialogue' && (selectedModel
+          ? <DialogueEditor models={models} selectedModelId={selectedModel.id} busy={trainingExists}
+            onGenerate={turns => window.maestro.startDialogue({ turns })}
+            result={<SpeechResult job={state.jobs.find(job => job.dialogue)} run={run} report={onError} label="Dialogue generation" />} />
+          : <Empty icon={<MessagesSquare size={26} />} title="Train a voice to make dialogue"
+            description="Once a voice is ready, you can use it for any speaker turn."
+            action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />)}
+        {!project && page !== 'library' && page !== 'dialogue' && <Empty icon={<Mic size={26} />} title="Create a voice project" description="Choose a model and start recording." action={<button className="button button-primary" onClick={() => go('setup')}><Plus size={17} /> New voice</button>} />}
       </main>
     </div>
   </div>

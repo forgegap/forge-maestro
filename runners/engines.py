@@ -200,8 +200,10 @@ def qwen_synthesize(request):
     tts = Qwen3TTSModel.from_pretrained(
         model["checkpoint"], device_map="cpu", dtype=torch.float32, attn_implementation="sdpa",
     )
+    language = request.get("language", "English")
+
     def render(text):
-        wavs, rate = tts.generate_custom_voice(text=text, language="English", speaker=model["speaker"])
+        wavs, rate = tts.generate_custom_voice(text=text, language=language, speaker=model["speaker"])
         return wavs[0], rate
 
     return write_script(work, request["text"], render)

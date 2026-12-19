@@ -157,3 +157,80 @@ test('recovers interrupted jobs and cancels running child processes', async (t) 
   assert.equal(studio.hasActiveJob, false)
   assert.equal(studio.getState().jobs[0].state, 'cancelled')
 })
+
+test('saves voice profiles and snapshots ordered cues across two speakers', async (t) => {
+  const { studio, requests, options } = fixture(t, (command, request) => {
+    const send = (value) => 'console.log(' + JSON.stringify(JSON.stringify(value)) + ')'
+    if (command === 'train') {
+      if (request.engine === 'f5') {
+        const checkpoint = path.join(request.workDir, 'test.safetensors')
+        const vocabulary = path.join(request.workDir, 'vocab.txt')
+        return [
+          'const fs = require("node:fs")',
+          'fs.writeFileSync(' + JSON.stringify(checkpoint) + ', "model")',
+          'fs.writeFileSync(' + JSON.stringify(vocabulary) + ', "vocabulary")',
+          send({ type: 'result', model: { checkpoint, vocabulary } }),
+        ].join('\n')
+      }
+      const checkpoint = path.join(request.workDir, 'recordings')
+      return send({ type: 'result', model: {
+        checkpoint,
+        references: { whisper: { path: request.clips[0].path } },
+      } })
+    }
+    const preview = path.join(request.workDir, 'preview.wav')
+    return [
+      'require("node:fs").writeFileSync(' + JSON.stringify(preview) + ', Buffer.from(' + JSON.stringify(wav().toString('base64')) + ', "base64"))',
+      send({ type: 'result', audioPath: preview }),
+    ].join('\n')
+  })
+
+  async function trainVoice(name, labels = [], engine = 'qwen') {
+    const project = studio.createProject({ name, labels, use: engine === 'f5' ? 'personal' : 'commercial', engine })
+    save(studio, project, 'N001')
+    const job = await waitForJob(studio, studio.startTraining({ projectId: project.id, epochs: 1 }).id)
+    assert.equal(job.state, 'succeeded', job.error)
+    return job.modelId
+  }
+
+  const first = await trainVoice('First', [{ label: 'Language', value: 'Spanish' }])
+  const second = await trainVoice('Second', [], 'f5')
+  const delivery = { modelId: second, name: 'Dark narrator', transcript: 'The ferry is here.', wav: wav(4) }
+  assert.throws(() => studio.saveVoiceDelivery({ ...delivery, modelId: first }), /do not use delivery/)
+  assert.throws(() => studio.saveVoiceDelivery({ ...delivery, wav: wav(1) }), /3 to 10 seconds/)
+  assert.deepEqual(studio.saveVoiceDelivery(delivery), { name: 'dark narrator', durationMs: 4000 })
+  assert.deepEqual(studio.getState().models.find(({ id }) => id === first).labels, [{ label: 'Language', value: 'Spanish' }])
+  studio.saveVoiceProfile({ modelId: first, name: 'Narrator', labels: [{ label: 'Tone', value: 'Calm' }] })
+  assert.throws(() => studio.saveVoiceProfile({
+    modelId: first, name: 'Duplicate', labels: [{ label: 'Tone', value: 'One' }, { label: 'tone', value: 'Two' }],
+  }), /different name/)
+  assert.throws(() => studio.startSynthesis({ modelId: first, text: 'Hola', language: 'Klingon' }), /language supported/)
+  assert.throws(() => studio.startSynthesis({ modelId: first, text: 'Hello [laughs]' }), /Import a laugh WAV for Narrator/)
+  assert.throws(() => studio.startSynthesis({ modelId: first, text: '[unknown] Hello' }), /no saved delivery/)
+  studio.saveVoiceEffect({ modelId: first, effect: 'laughs', wav: wav(1) })
+  assert.deepEqual(Buffer.from(studio.getVoiceEffect({ modelId: first, effect: 'laughs' })), wav(1))
+
+  const composing = studio.startDialogue({ turns: [
+    { modelId: first, language: 'spanish', text: '[whisper] Buenas noches. [pause] [laughs] [default] ¿Qué tal?' },
+    { modelId: second, text: '[dark narrator] Good evening.' },
+  ] })
+  const { command, request } = requests.at(-1)
+  assert.strictEqual(command, 'compose')
+  assert.deepEqual(request.parts.map(({ kind }) => kind), ['speech', 'pause', 'effect', 'speech', 'speech'])
+  assert.equal(request.parts[0].style, 'whisper')
+  assert.equal(request.parts[0].language, 'Spanish')
+  assert.equal(request.parts[3].style, undefined)
+  assert.equal(request.parts[4].language, 'English')
+  assert.equal(request.parts[4].style, 'dark narrator')
+  assert.deepEqual(fs.readFileSync(request.parts[4].model.references['dark narrator'].path), wav(4))
+  assert.notEqual(request.parts[4].model.checkpoint, request.parts[0].model.checkpoint)
+  studio.saveVoiceEffect({ modelId: first, effect: 'laughs', wav: wav(2) })
+  assert.deepEqual(fs.readFileSync(request.parts[2].audioPath), wav(1))
+
+  const complete = await waitForJob(studio, composing.id)
+  assert.equal(complete.state, 'succeeded', complete.error)
+  assert.equal(complete.dialogue, true)
+  assert.deepEqual(Buffer.from(studio.getAudio({ jobId: complete.id })), wav())
+  const reopened = new Studio(options)
+  assert.deepEqual(reopened.getState(), studio.getState())
+})
