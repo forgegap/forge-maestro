@@ -1,6 +1,6 @@
 import { useId, useRef } from 'react'
 import {
-  Activity, AudioLines, BadgeInfo, CheckCheck, FileAudio, Headphones, Info,
+  Activity, AudioLines, CheckCheck, FileAudio, Headphones, Info,
   Library, ListMusic, Mic, ShieldCheck, Tag, X,
 } from 'lucide-react'
 import './studio-ui.css'
@@ -109,14 +109,6 @@ const topics = {
     summary: 'Assign a trained voice to each turn and arrange the turns in playback order. Choose a language and a saved delivery when the voice supports them.',
     detailLabel: 'Add cues',
     detail: '[pause] inserts a short silence. [laughs] plays a saved laugh take. Insert a saved delivery to change how the voice reads the following text, or use [neutral] to return to its default delivery.',
-  },
-  pronunciation: {
-    label: 'pronunciation',
-    title: 'Pronouncing uncommon words',
-    icon: BadgeInfo,
-    summary: 'Add names, abbreviations or technical terms to the customizable training lines. Read each term as you’d say it in conversation.',
-    detailLabel: 'When a generated word sounds wrong',
-    detail: 'Try spelling the word as it sounds. For initialisms, try writing the letters with spaces between them.',
   },
 } as const
 

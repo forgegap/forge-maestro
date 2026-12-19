@@ -14,8 +14,10 @@ import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import { MotionStep } from './ui/MotionStep'
 import { StudioInfo } from './ui/StudioInfo'
+import { SelectField } from './ui/SelectField'
 import { AuditionScenarios } from './voice/AuditionScenarios'
 import { DialogueEditor } from './voice/DialogueEditor'
+import { GenerationActivity, generationStatusText } from './voice/GenerationActivity'
 import { VoiceLanguageField } from './voice/VoiceLanguageField'
 import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
@@ -266,10 +268,8 @@ function JobCard({ job, label, cancel, openVoice, history, runtime }: {
   const logs = useRef<HTMLPreElement>(null)
   const active = isActive(job)
   const value = job.progress && Math.round(Math.max(0, Math.min(1, job.progress)) * 100)
-  const part = job.kind === 'synthesis' && /part (\d+) of (\d+)/i.exec(job.stage)
-  const stage = part ? `Building audio · Part ${part[1]} of ${part[2]}`
-    : job.kind === 'synthesis' && job.stage === 'Preparing runtime' ? 'Getting your voice ready'
-      : job.stage
+  const synthesis = job.kind === 'synthesis'
+  const stage = synthesis ? generationStatusText(job.stage) : job.stage
 
   useEffect(() => {
     if (logs.current && active) logs.current.scrollTop = logs.current.scrollHeight
@@ -281,7 +281,9 @@ function JobCard({ job, label, cancel, openVoice, history, runtime }: {
       <div><strong>{label}</strong><p role={active ? 'status' : undefined}>{stage}</p></div>
       <span className={`pill state-${job.state}`}>{({ queued: 'Queued', running: 'Running', succeeded: 'Complete', failed: 'Failed', cancelled: 'Cancelled' })[job.state]}</span>
     </div>
-    {active && <div className="job-progress"><progress max={100} value={value || undefined} aria-label={stage} />{value && !part ? <span>{value}%</span> : null}</div>}
+    {synthesis
+      ? <GenerationActivity job={job} observedStages={job.timing?.phases.map(phase => phase.label)} />
+      : active && <div className="job-progress"><progress max={100} value={value || undefined} aria-label={stage} />{value ? <span>{value}%</span> : null}</div>}
     <JobTiming job={job} history={history} runtime={runtime} />
     {job.error && <p className="error" role="alert">{job.error}</p>}
     <div className="job-actions">
@@ -317,9 +319,9 @@ function AudioResult({ jobId, url }: { jobId: string; url: string }) {
     <audio controls src={url} aria-label="Generated voice audio" />
     <div className="audio-export">
       <label htmlFor="export-format">Audio format</label>
-      <select id="export-format" className="field" value={format} disabled={saving} onChange={event => setFormat(event.target.value as AudioFormat)}>
+      <SelectField id="export-format" value={format} disabled={saving} onChange={event => setFormat(event.target.value as AudioFormat)}>
         {Object.entries(formatOptions).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-      </select>
+      </SelectField>
       <button className="button button-secondary" disabled={saving} onClick={() => void save()}>
         <Download size={16} /> {saving ? 'Saving audio…' : 'Save audio'}
       </button>
@@ -399,7 +401,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
       <div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}</p></div></div>
       <AuditionScenarios onSelect={sample => { void speak(sample, 'english') }} disabled={busy} />
       <div className="script-toolbar">
-        <div className="title-line"><label htmlFor="synthesis-text">Script</label><StudioInfo topic="production" /><StudioInfo topic="pronunciation" /></div>
+        <div className="title-line"><label htmlFor="synthesis-text">Script</label><StudioInfo topic="production" /></div>
         <button className="button button-ghost" onClick={() => scriptInput.current?.click()}><FileUp size={16} /> Import script</button>
         <input ref={scriptInput} type="file" accept=".txt,.md,text/plain,text/markdown" aria-label="Import a script file" hidden onChange={event => void importScript(event)} />
       </div>
@@ -409,19 +411,19 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
       <ScriptCues model={selected} text={text} onChange={updateScript} textareaRef={scriptTextarea} />
       <VoiceLanguageField model={selected} value={language} onChange={setLanguage} disabled={busy} />
       {evaluationPrompts.length > 1 && <label className="sample-label">Try a test prompt
-        <select className="field" value="" onChange={event => {
+        <SelectField value="" onChange={event => {
           const prompt = evaluationPrompts.find(item => item.id === event.target.value)
           if (prompt) updateScript(prompt.text)
         }}>
           <option value="" disabled>Choose a held-out line</option>
           {evaluationPrompts.filter(prompt => prompt.text).map(prompt => <option value={prompt.id} key={prompt.id}>{prompt.text}</option>)}
-        </select>
+        </SelectField>
       </label>}
       {styles.length > 0 && <label className="sample-label">Reference delivery
-        <select className="field" value={style} onChange={event => setStyle(event.target.value)}>
+        <SelectField value={style} onChange={event => setStyle(event.target.value)}>
           <option value="">Default reference</option>
           {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
-        </select>
+        </SelectField>
       </label>}
       <div className="player-actions">
         <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
@@ -469,6 +471,7 @@ function SpeechResult({ job: last, run, report, label }: {
 export default function App() {
   const [state, setState] = useState<Studio>()
   const [page, setPage] = useState<Page>('overview')
+  const [recordingEntry, setRecordingEntry] = useState<'training' | 'expression'>('training')
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem('maestro-project') ?? '')
   const [modelId, setModelId] = useState(() => localStorage.getItem('maestro-selected-voice') ?? '')
   const [noteJobId, setNoteJobId] = useState(() => localStorage.getItem('maestro-last-voice-note') ?? '')
@@ -502,6 +505,7 @@ export default function App() {
     setSelectedId(id)
     localStorage.setItem('maestro-project', id)
     setEpochs(undefined)
+    setRecordingEntry('training')
     setError('')
   }
 
@@ -510,8 +514,9 @@ export default function App() {
     try { await action(); await refresh() } catch (error) { onError(error) }
   }
 
-  function go(next: Page) {
+  function go(next: Page, entry: 'training' | 'expression' = 'training') {
     setError('')
+    setRecordingEntry(entry)
     setPage(next)
   }
 
@@ -576,9 +581,9 @@ export default function App() {
       <div className="sidebar-content">
         <label className="project-picker">
           <span className="eyebrow muted">Voice project</span>
-          <span className="select-wrap"><select aria-label="Voice project" value={project?.id ?? ''} onChange={event => selectProject(event.target.value)}>
+          <SelectField className="project-select" aria-label="Voice project" value={project?.id ?? ''} onChange={event => selectProject(event.target.value)}>
             {state.projects.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-          </select><ChevronDown size={15} /></span>
+          </SelectField>
         </label>
         <nav aria-label="Studio navigation">
           {sections.map(({ id, title, icon: Icon }) => <button key={id} className={page === id ? 'nav active' : 'nav'} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}><Icon size={18} /> {title}</button>)}
@@ -623,7 +628,7 @@ export default function App() {
           </div>
           {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
         </>}
-        {page === 'record' && project && <RecordingSession key={project.id} project={project} onDone={() => go('overview')} />}
+        {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry} onDone={() => go('overview')} />}
         {page === 'train' && project && engine && <>
           <div className="page-title"><h1>Training</h1><p>Build a reusable voice checkpoint for {project.name}.</p></div>
           <DeviceReadinessPanel {...device} />
@@ -638,6 +643,13 @@ export default function App() {
                   runtime={state.runtime} report={device.report} history={state.jobs} onChange={setEpochs} disabled={busy || trainingExists} />
                 <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button>
               </>}
+          </section>
+          <section className="card train-card" aria-label="Expressions">
+            <div className="card-title"><span className="section-icon"><Volume2 size={22} /></span>
+              <div><h2>Expressions</h2><p>Record short reactions such as “Ahh,” “Bam” and “Whoa” in your own voice.</p></div>
+            </div>
+            {jobs.some(isActive) && <p className="muted">New takes will be included in your next training run.</p>}
+            <button className="button button-secondary" onClick={() => go('record', 'expression')}><Mic size={17} /> Record expressions</button>
           </section>
           <section className="job-list" aria-label="Training runs">
             {jobs.map(job => <JobCard key={job.id} job={job} label={`Training · ${dateLabel(job.createdAt)}`}
