@@ -1,12 +1,12 @@
 # ForgeMaestro
 
-Record your voice, train a model on your computer and turn scripts into audio in your own voice. ForgeMaestro stores recordings, checkpoints and generated audio locally.
+ForgeMaestro is a desktop studio for training and using your own text-to-speech voice. Record guided takes or import audio, train with an open-weight model and turn scripts into speech. Your recordings, checkpoints and generated audio stay on your computer.
 
 ## Install or build
 
-Download the Apple Silicon Mac or Windows x64 build from [Releases](https://github.com/mustro-ai/forge-maestro/releases). On Windows, extract the ZIP and open `ForgeMaestro.exe`. The Mac build uses an ad hoc signature. The Windows build is unsigned.
+Download the Apple Silicon Mac or Windows x64 build from [Releases](https://github.com/mustro-ai/forge-maestro/releases) when a build is available. On Mac, open the DMG and move ForgeMaestro to Applications. On Windows, extract the ZIP and open `ForgeMaestro.exe`. The Mac build is ad hoc signed and the Windows build is unsigned.
 
-To build from source, use Node.js 22.12 or newer and pnpm 10.
+To build on an Apple Silicon Mac, use Node.js 22.12 or newer and pnpm 10.
 
 ```bash
 git clone https://github.com/mustro-ai/forge-maestro.git
@@ -15,17 +15,19 @@ pnpm install --frozen-lockfile
 pnpm package:mac
 ```
 
-Use `pnpm package:win` to build a portable Windows x64 ZIP. Packaged builds include uv. For development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run `pnpm dev`.
+On Windows x64, run `pnpm package:win` in place of `pnpm package:mac`. Artifacts are written to `release/`. Packaged builds include uv. See [Contributing](CONTRIBUTING.md) for a development setup.
 
-The first model setup needs an internet connection to download the runtime and model files. Training and synthesis run on your computer.
+The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional background sound check and non-WAV export can need separate first-use downloads.
 
 ## Record and train a voice
 
-1. Create a voice project and choose a model for personal or commercial use. Select **Prepare model** in the device check to start the downloads.
-2. In **Record**, choose **Quick clone**, **Balanced** or **Best quality**. Read the guided prompts or import audio with its exact transcript. You can listen back and redo takes. Imported clips can be up to 32 MB and 45 seconds each, or 30 seconds for F5-TTS.
-3. Review your recordings before training. **Check saved takes** flags issues such as clipping and background noise. **Check background sounds** downloads [YAMNet](https://developers.google.com/edge/mediapipe/solutions/audio/audio_classifier) on first use, then runs locally.
-4. In **Training**, choose the number of epochs and start training. An epoch is one pass through your training recordings. You can also record short expressions such as “Ahh” or “Whoa” for a later run.
-5. Open the **Voice library** to try a sample or read your own script. Use the same sample when comparing checkpoints.
+1. Create a voice project and choose a model for personal or commercial use. In **Training**, run the device check and select **Prepare model** to download the required files.
+2. Open **Record** and choose **Quick clone**, **Balanced** or **Best quality**. Read the guided prompts or import audio with an exact transcript. Each imported clip can be up to 32 MB and 45 seconds, or 30 seconds for F5-TTS. You can play back or redo any take.
+3. Use **Long reads** to practice connected speech and pauses, or **Expressions** to record exclamations such as “Ahh” and “Whoa.” The separate **Listening test** keeps comparison takes out of training. [Voice quality guide](docs/voice-quality.md)
+4. Review your takes before training. **Check saved takes** flags issues such as clipping and background noise. **Check background sounds** downloads YAMNet on first use and runs locally after setup.
+5. In **Training**, choose the number of epochs and start training. An epoch is one pass through your training recordings. When your voice is ready, try it in **Voice library**.
+
+Train only on your own voice or on recordings you have permission to use.
 
 ## Generate audio
 
@@ -37,14 +39,14 @@ The first model setup needs an internet connection to download the runtime and m
 
 ## Models
 
-| Model | Weight license | Training in ForgeMaestro |
+| Model | Upstream weight license | ForgeMaestro support |
 | --- | --- | --- |
-| Qwen3-TTS 0.6B Base | Apache 2.0 | Apple Silicon MPS, NVIDIA CUDA or CPU fallback |
-| GPT-SoVITS v2Pro | MIT-tagged weights | CPU on Mac, NVIDIA CUDA or CPU on Windows |
-| F5-TTS v1 Base | CC BY-NC 4.0 | CPU, personal projects only |
-| Sesame CSM-1B | Apache 2.0 base | Apple Silicon with MLX |
+| Qwen3-TTS 0.6B Base | [Apache 2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) | Apple Silicon MPS, NVIDIA CUDA when available or CPU fallback for training. Multilingual synthesis. |
+| GPT-SoVITS v2Pro | [MIT-tagged weights](https://huggingface.co/lj1995/GPT-SoVITS/tree/8f8857563c040d542de108a2c18b0425abd6c9c5) | English synthesis with a 3–10 second playback reference. |
+| F5-TTS v1 Base | [CC BY-NC 4.0](https://huggingface.co/SWivid/F5-TTS/tree/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base) | Personal projects only. English synthesis with reference delivery. |
+| Sesame CSM-1B | [Apache 2.0 base weights](https://huggingface.co/sesame/csm-1b) | English synthesis. Apple Silicon only, using MLX. |
 
-Qwen is a good starting point on Apple Silicon. See the [runner notes](runners/README.md) for model sources, device support and verification details.
+Qwen is a good starting point on Apple Silicon. Check the [runner notes](runners/README.md) for current verification and the licenses of companion files, including Sesame’s separately licensed text and audio tokenizers. Engine support varies by platform. Before using a voice commercially or redistributing model files, check the upstream terms and confirm you have the rights to the source recordings.
 
 ## Storage
 
@@ -52,14 +54,9 @@ ForgeMaestro saves your library in the `studio` folder inside its app data direc
 
 Use **Model files** in the voice library to locate a checkpoint. Back up the complete folder along with its model license.
 
-## Development checks
+## Contribute
 
-```bash
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm smoke
-```
+See [Contributing](CONTRIBUTING.md) for setup, checks and bug reports or [Security](SECURITY.md) to report a vulnerability.
 
 ## License
 

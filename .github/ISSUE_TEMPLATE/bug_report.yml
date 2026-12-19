@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a reproducible problem in ForgeMaestro.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use a synthetic example or redact names, paths and scripts. This issue may be public. Leave out recordings, generated audio, checkpoints and credentials.
+        For a security vulnerability, follow [the security reporting guide](https://github.com/mustro-ai/forge-maestro/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: ForgeMaestro version or commit
+      placeholder: 0.5.0, or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system, version and architecture
+      placeholder: macOS 26 on Apple Silicon
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, if applicable
+      placeholder: Qwen3-TTS 0.6B Base
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps and result
+      description: What did you do, what happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Redacted log or screenshot
+      description: Include only the lines or screen needed to see the problem.
