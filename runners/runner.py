@@ -6,12 +6,12 @@ import argparse
 import json
 from pathlib import Path
 
-from runtime import launch, output, runtime_for, validate
+from runtime import launch, output, progress, runtime_for, validate
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["train", "synthesize", "compose"])
+    parser.add_argument("action", choices=["prepare", "train", "synthesize", "compose"])
     parser.add_argument("--request", required=True, type=Path)
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -28,6 +28,8 @@ def main() -> None:
 
             output("result", **execute(args.action, request))
             return
+        if args.action == "prepare":
+            progress("Checking local model files")
         runtime = runtime_for(request)
         launch([
             runtime,

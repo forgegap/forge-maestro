@@ -11,8 +11,9 @@ from pathlib import Path
 import re
 import shutil
 import sys
+from tempfile import TemporaryDirectory
 
-from runtime import env_key, hf_snapshot, launch, progress, roots, safe_speaker, source_for
+from runtime import assets_complete, env_key, hf_snapshot, launch, progress, roots, safe_speaker, source_for
 from speech import write_script
 
 
@@ -41,14 +42,15 @@ def use_cache(request):
     os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 
-def pinned_files(request, label, repo, revision, patterns=None):
+def pinned_files(request, label, repo, revision, patterns, required=None):
+    required = patterns if required is None else required
     override = os.environ.get(f"MAESTRO_{env_key(request)}_BASE")
-    if override and label != "Vocos":
+    if override:
         path = Path(override).resolve()
-        if not path.is_dir():
-            raise FileNotFoundError(f"Model weights folder is missing: {path}")
+        if not assets_complete(path, required):
+            raise FileNotFoundError(f"The {label} weights folder is missing required files: {path}")
         return path
-    return hf_snapshot(request, label, repo, revision, patterns)
+    return hf_snapshot(request, label, repo, revision, patterns, required)
 
 
 def epoch_reporter(stage, start, end, epochs, log_format):
@@ -134,13 +136,20 @@ def normalize_qwen_recordings(clips, work):
     return normalized
 
 
+def qwen_weights(request):
+    return pinned_files(
+        request, "Qwen3-TTS 0.6B", QWEN_REPO, QWEN_REV,
+        ["*.json", "*.txt", "*.safetensors", "speech_tokenizer/*"],
+        ["config.json", "model.safetensors", "vocab.json", "merges.txt", "tokenizer_config.json",
+         "speech_tokenizer/config.json", "speech_tokenizer/model.safetensors", "speech_tokenizer/preprocessor_config.json"],
+    )
+
+
 def qwen_train(request):
     from qwen_tts import Qwen3TTSTokenizer
 
     _, work = roots(request)
-    base = pinned_files(request, "Qwen3-TTS 0.6B", QWEN_REPO, QWEN_REV, [
-        "*.json", "*.txt", "*.safetensors", "speech_tokenizer/*",
-    ])
+    base = qwen_weights(request)
     trainer = source_for(request) / "finetune" / "sft.py"
     progress("Preparing 24 kHz recordings", 0.02)
     clips = normalize_qwen_recordings(request["clips"], work)
@@ -210,11 +219,27 @@ def qwen_synthesize(request):
 
 
 def gpt_weights(request):
-    return pinned_files(request, "GPT-SoVITS v2Pro", GPT_REPO, GPT_REV, [
+    weights = [
         "s1v3.ckpt", "v2Pro/s2Gv2Pro.pth", "v2Pro/s2Dv2Pro.pth",
         "sv/pretrained_eres2netv2w24s4ep4.ckpt",
-        "chinese-hubert-base/*", "chinese-roberta-wwm-ext-large/*",
-    ])
+    ]
+    return pinned_files(
+        request, "GPT-SoVITS v2Pro", GPT_REPO, GPT_REV,
+        [*weights, "chinese-hubert-base/*", "chinese-roberta-wwm-ext-large/*"],
+        [*weights, "chinese-hubert-base/config.json", "chinese-hubert-base/pytorch_model.bin",
+         "chinese-roberta-wwm-ext-large/config.json", "chinese-roberta-wwm-ext-large/pytorch_model.bin",
+         "chinese-roberta-wwm-ext-large/tokenizer.json"],
+    )
+
+
+def stage_cache_file(source, target):
+    if target.is_file() and target.stat().st_size == source.stat().st_size:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as folder:
+        staged = Path(folder) / target.name
+        shutil.copy2(source, staged)
+        staged.replace(target)
 
 
 def ffmpeg_path(cache):
@@ -224,10 +249,8 @@ def ffmpeg_path(cache):
     import imageio_ffmpeg
 
     bin_dir = cache / "bin"
-    bin_dir.mkdir(exist_ok=True)
     executable = bin_dir / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-    if not executable.exists():
-        shutil.copy2(imageio_ffmpeg.get_ffmpeg_exe(), executable)
+    stage_cache_file(Path(imageio_ffmpeg.get_ffmpeg_exe()), executable)
     return f"{bin_dir}{os.pathsep}{old_path}"
 
 
@@ -237,9 +260,7 @@ def gpt_environment(source, weights):
 
     # Upstream fixes the default relative verifier path in inference.
     target = source / "GPT_SoVITS" / "pretrained_models" / "sv" / "pretrained_eres2netv2w24s4ep4.ckpt"
-    if not target.exists():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(weights / "sv/pretrained_eres2netv2w24s4ep4.ckpt", target)
+    stage_cache_file(weights / "sv/pretrained_eres2netv2w24s4ep4.ckpt", target)
     for path, package in (
         ("corpora/cmudict", "cmudict"),
         ("taggers/averaged_perceptron_tagger", "averaged_perceptron_tagger"),
@@ -248,6 +269,7 @@ def gpt_environment(source, weights):
         try:
             nltk.data.find(path)
         except LookupError:
+            progress("Downloading English pronunciation data")
             if not nltk.download(package, download_dir=os.environ["NLTK_DATA"], quiet=True):
                 raise RuntimeError(f"Download failed for English language data: {package}")
     old_python = os.environ.get("PYTHONPATH")
@@ -433,13 +455,25 @@ def gpt_synthesize(request):
         return write_script(work, request["text"], render)
 
 
+def f5_weights(request):
+    return pinned_files(
+        request, "F5-TTS v1 Base", F5_REPO, F5_REV, ["F5TTS_v1_Base/*"],
+        ["F5TTS_v1_Base/model_1250000.safetensors", "F5TTS_v1_Base/vocab.txt"],
+    ) / "F5TTS_v1_Base"
+
+
+def f5_vocoder(request):
+    files = ["config.yaml", "pytorch_model.bin"]
+    return hf_snapshot(request, "Vocos", "charactr/vocos-mel-24khz", VOCOS_REV, files, files)
+
+
 def f5_train(request):
     import torch
 
     cache, work = roots(request)
     os.environ["PATH"] = ffmpeg_path(cache)
     source = source_for(request)
-    base = pinned_files(request, "F5-TTS v1 Base", F5_REPO, F5_REV, ["F5TTS_v1_Base/*"]) / "F5TTS_v1_Base"
+    base = f5_weights(request)
     manifest = work / "metadata.csv"
     with manifest.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file, delimiter="|")
@@ -488,7 +522,7 @@ def f5_synthesize(request):
     from f5_tts.api import F5TTS
     model = request["model"]
     ref = model_reference(model, request)
-    vocos = hf_snapshot(request, "Vocos", "charactr/vocos-mel-24khz", VOCOS_REV, ["config.yaml", "pytorch_model.bin"])
+    vocos = f5_vocoder(request)
     progress("Loading your F5-TTS voice")
     tts = F5TTS(
         model="F5TTS_v1_Base", ckpt_file=model["checkpoint"], vocab_file=model["vocabulary"],
@@ -501,9 +535,13 @@ def f5_synthesize(request):
     return write_script(work, request["text"], render)
 
 
+def csm_weights(request):
+    return pinned_files(request, "Sesame CSM 1B", CSM_REPO, CSM_REV, ["ckpt.safetensors"])
+
+
 def csm_train(request):
     _, work = roots(request)
-    base = pinned_files(request, "Sesame CSM 1B", CSM_REPO, CSM_REV, ["ckpt.safetensors"])
+    base = csm_weights(request)
     manifest = work / "recordings.json"
     manifest.write_text(json.dumps([
         [{"text": transcript(clip), "audio_path": str(Path(clip["path"]).resolve()), "speaker": 0}]
@@ -561,8 +599,35 @@ def csm_synthesize(request):
     return write_script(work, request["text"], render)
 
 
+def prepare_assets(request):
+    cache, _ = roots(request)
+    engine = request["engine"]
+    source = source_for(request)
+    if engine == "qwen":
+        qwen_weights(request)
+    elif engine == "gpt-sovits":
+        gpt_environment(source, gpt_weights(request))
+    elif engine == "f5":
+        f5_weights(request)
+        f5_vocoder(request)
+        ffmpeg_path(cache)
+    elif engine == "csm":
+        from csm_mlx.config import TOKENIZERS
+        from csm_mlx.tokenizers import get_text_tokenizer
+        from huggingface_hub import hf_hub_download
+
+        csm_weights(request)
+        progress("Preparing Sesame's text and speech tokenizers")
+        get_text_tokenizer()
+        hf_hub_download(**TOKENIZERS["audio"])
+    progress("Model files are ready", 1.0)
+
+
 def execute(action, request):
     use_cache(request)
+    if action == "prepare":
+        prepare_assets(request)
+        return {"prepared": True}
     handlers = {
         "qwen": (qwen_train, qwen_synthesize),
         "gpt-sovits": (gpt_train, gpt_synthesize),

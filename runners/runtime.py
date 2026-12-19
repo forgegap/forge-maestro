@@ -91,7 +91,7 @@ def validate(request: Any, action: str) -> dict:
                 raise ValueError("Every clip needs a transcript.")
             if not isinstance(clip.get("path"), str) or not Path(clip["path"]).is_file():
                 raise ValueError("A recording file is missing.")
-    else:
+    elif action == "synthesize":
         if not isinstance(request.get("text"), str) or not request["text"].strip():
             raise ValueError("Enter text to synthesize.")
         if len(request["text"]) > MAX_SCRIPT_LENGTH or "\0" in request["text"]:
@@ -220,13 +220,17 @@ def launch(args, *, cwd=None, env=None, log_progress=None, report_worker=False, 
         raise RuntimeError(f"Local command exited with status {child.returncode}. {last}".strip())
 
 
-def hf_snapshot(request, label, repo, revision, patterns=None) -> Path:
+def assets_complete(directory, required):
+    return all((directory / file).is_file() and (directory / file).stat().st_size > 0 for file in required)
+
+
+def hf_snapshot(request, label, repo, revision, patterns, required) -> Path:
     from huggingface_hub import snapshot_download
 
     cache, _ = roots(request)
     dest = cache / "weights" / label
     marker = dest / f".maestro-{revision}"
-    if marker.is_file():
+    if marker.is_file() and assets_complete(dest, required):
         return dest
     progress(f"Downloading {label} weights")
     snapshot_download(
@@ -235,6 +239,8 @@ def hf_snapshot(request, label, repo, revision, patterns=None) -> Path:
         local_dir=dest,
         allow_patterns=patterns,
     )
+    if not assets_complete(dest, required):
+        raise RuntimeError(f"The {label} download is missing required files.")
     marker.touch()
     return dest
 
