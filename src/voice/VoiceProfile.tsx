@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { AudioLines, FileAudio, Play, Plus, Square, Trash2 } from 'lucide-react'
+import { AudioLines, ChevronDown, FileAudio, Play, Plus, Square, Trash2 } from 'lucide-react'
 import { StudioInfo } from '../ui/StudioInfo'
 import type { ProfileVoice } from './ScriptCues'
 import './voice.css'
@@ -57,11 +57,14 @@ export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange,
         const number = index + 1
         return <div className="voice-label-row" key={index}>
           <div className="voice-label-key">
-            <select className="field" aria-label={'Label ' + number} value={custom ? customLabelOption : entry.label} onChange={event => chooseKey(index, event.target.value)}>
-              <option value="" disabled>Choose a label</option>
-              {presetLabels.map(label => <option key={label}>{label}</option>)}
-              <option value={customLabelOption}>Custom</option>
-            </select>
+            <span className="voice-label-select">
+              <select className="field" aria-label={'Label ' + number} value={custom ? customLabelOption : entry.label} onChange={event => chooseKey(index, event.target.value)}>
+                <option value="" disabled>Choose a label</option>
+                {presetLabels.map(label => <option key={label}>{label}</option>)}
+                <option value={customLabelOption}>Custom</option>
+              </select>
+              <ChevronDown size={16} aria-hidden="true" />
+            </span>
             {custom && <input className="field" aria-label={'Custom label ' + number} maxLength={40} placeholder="Custom label" value={entry.label} onChange={event => updateLabel(index, { label: event.target.value })} />}
           </div>
           <input className="field" aria-label={'Value for label ' + number} maxLength={80} placeholder="Value" value={entry.value} onChange={event => updateLabel(index, { value: event.target.value })} />

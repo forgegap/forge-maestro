@@ -110,6 +110,25 @@
   gap: 5px;
 }
 
+.voice-label-select {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+}
+
+.voice-label-select .field {
+  appearance: none;
+  padding-inline-end: 38px;
+}
+
+.voice-label-select svg {
+  position: absolute;
+  inset-inline-end: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
 .voice-label-row .field {
   min-width: 0;
 }
