@@ -285,7 +285,7 @@ class Studio extends EventEmitter {
     this.runtime = runtime
     this.launch = launch
     this.uv = selectUv(resources)
-    this.kokoroSeed = resources && path.join(resources, 'bin', 'kokoro')
+    this.kokoroSeed = resources && path.join(resources, 'bin', 'kokoro.zip')
     this.dataDir = privateDirectory(path.join(this.directory, 'engine-data'))
     try {
       this.#state = JSON.parse(fs.readFileSync(this.file, 'utf8'))

@@ -7,6 +7,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 from urllib.request import urlopen
+import zipfile
 
 
 RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
@@ -54,21 +55,45 @@ def stage_assets(directory, *, seed=None):
         if matches(destination, size, digest):
             continue
         if seed is not None:
-            asset = Path(seed) / name
-            if asset.is_symlink() or not asset.is_file():
-                raise FileNotFoundError(f"The Kokoro preload folder is missing {name}.")
-            with asset.open("rb") as source:
-                copy_verified(source, destination, size, digest)
+            preload = Path(seed)
+            if preload.is_file() and not preload.is_symlink():
+                with zipfile.ZipFile(preload) as archive, archive.open(name) as source:
+                    copy_verified(source, destination, size, digest)
+            else:
+                asset = preload / name
+                if asset.is_symlink() or not asset.is_file():
+                    raise FileNotFoundError(f"The Kokoro preload folder is missing {name}.")
+                with asset.open("rb") as source:
+                    copy_verified(source, destination, size, digest)
         else:
             with urlopen(f"{RELEASE}/{name}", timeout=90) as source:
                 copy_verified(source, destination, size, digest)
     return directory / "kokoro-v1.0.onnx", directory / "voices-v1.0.bin"
 
 
+def package_assets(destination, *, seed=None):
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as work:
+        work = Path(work)
+        weights = stage_assets(work / "weights", seed=seed)
+        staged = work / "kokoro.zip"
+        with zipfile.ZipFile(staged, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+            for path in weights:
+                archive.write(path, path.name)
+        staged.replace(destination)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--output", type=Path)
+    target.add_argument("--archive", type=Path)
     parser.add_argument("--seed", type=Path)
     options = parser.parse_args()
-    stage_assets(options.output, seed=options.seed)
-    print(f"Kokoro assets verified in {options.output}")
+    if options.archive:
+        package_assets(options.archive, seed=options.seed)
+        print(f"Kokoro archive verified in {options.archive}")
+    else:
+        stage_assets(options.output, seed=options.seed)
+        print(f"Kokoro assets verified in {options.output}")

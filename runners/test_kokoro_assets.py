@@ -32,6 +32,17 @@ class KokoroAssetsTests(unittest.TestCase):
             self.assertEqual(voices.read_bytes(), self.payloads[voices.name])
             self.assertEqual(kokoro_assets.stage_assets(destination), (model, voices))
 
+    def test_packaged_model_archive_populates_an_empty_cache(self):
+        seed = self.root / "seed"
+        seed.mkdir()
+        for name, body in self.payloads.items():
+            (seed / name).write_bytes(body)
+        archive = self.root / "package" / "kokoro.zip"
+        with patch.object(kokoro_assets, "urlopen", side_effect=AssertionError("network must stay unused")):
+            kokoro_assets.package_assets(archive, seed=seed)
+            paths = kokoro_assets.stage_assets(self.root / "empty-install", seed=archive)
+        self.assertEqual({path.name: path.read_bytes() for path in paths}, self.payloads)
+
     def test_bad_download_cannot_replace_files_or_leave_partial_assets(self):
         destination = self.root / "weights"
         destination.mkdir()

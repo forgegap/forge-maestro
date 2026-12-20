@@ -82,6 +82,7 @@
       "identity": "-",
       "hardenedRuntime": false,
       "notarize": false,
+      "signIgnore": ["/Contents/Resources/bin/kokoro[.]zip$"],
       "extendInfo": {
         "NSMicrophoneUsageDescription": "ForgeMaestro uses your microphone to record your voice for local model training."
       }
