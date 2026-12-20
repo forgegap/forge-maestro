@@ -64,7 +64,11 @@ function toolResult(studio, message) {
     throw problem(400, 'Send a method and its MCP arguments.')
   }
   const { method, params } = message
-  if (method === 'list_voices' && fields(params, [])) return { voices: studio.listMcpVoices() }
+  if (method === 'list_voices' && fields(params, ['includeBuiltIn'])
+    && (params.includeBuiltIn === undefined || typeof params.includeBuiltIn === 'boolean')) {
+    const voices = studio.listMcpVoices()
+    return { voices: params.includeBuiltIn ? voices : voices.filter(voice => voice.engine !== 'kokoro') }
+  }
   if (method === 'get_speech' && fields(params, ['jobId'])) return studio.getMcpSpeech(params.jobId)
   if (method === 'cancel_speech' && fields(params, ['jobId'])) {
     const { jobId, state } = studio.getMcpSpeech(params.jobId)

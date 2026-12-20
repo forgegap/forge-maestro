@@ -107,7 +107,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     const cancelled = await client.callTool({ name: 'cancel_speech', arguments: { jobId: 'job-2' } })
     assert.deepEqual(cancelled.structuredContent, { jobId: 'job-2', state: 'cancelled' })
     assert.deepEqual(fixture.calls, [
-      { method: 'list_voices', params: {} },
+      { method: 'list_voices', params: { includeBuiltIn: true } },
       { method: 'generate_speech', params: args },
       { method: 'get_speech', params: { jobId: 'job-1' } },
       { method: 'cancel_speech', params: { jobId: 'job-2' } },

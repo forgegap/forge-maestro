@@ -145,6 +145,10 @@ test('MCP shares the Studio queue and returns only audio from jobs started by MC
   assert.equal(voices[0].id, 'voice-one')
   assert.equal(voices[0].use, 'commercial')
   assert.ok(voices[0].languages.includes('French'))
+  assert.equal(voices.length, 1)
+  const available = await result(request, 'list_voices', { includeBuiltIn: true })
+  assert.ok(available.voices.some(voice => voice.id === 'kokoro-af_sarah'))
+  assert.equal((await request('list_voices', { includeBuiltIn: 'yes' })).status, 400)
 
   const manual = studio.startSynthesis({ modelId: 'voice-one', text: 'Manual preview' })
   const refused = await request('cancel_speech', { jobId: manual.id })

@@ -181,7 +181,7 @@ async function startServer(file) {
     for (const { name, description, inputSchema, response, annotations } of tools) {
       server.registerTool(name, { description, inputSchema, annotations }, async params => {
         try {
-          const result = await callForgeMaestro(file, name, params)
+          const result = await callForgeMaestro(file, name, name === 'list_voices' ? { includeBuiltIn: true } : params)
           const decoded = response.safeParse(result)
           if (!decoded.success) throw new Error(INVALID_RESPONSE)
           return {
