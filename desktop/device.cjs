@@ -15,6 +15,13 @@ const MiB = 1024 ** 2
 // extraction, copies, optimizer state and longer takes. Memory estimates include
 // OS headroom. They are advisory because memory use varies by dataset and device.
 const engines = new Map([
+  ['voxcpm2', {
+    // VoxCPM2 is a 2B model. Estimates include room for Torch and downloads.
+    memory: [16, 16], work: [0.5, 4], runtime: [2, 6], weights: [5, 8],
+    label: 'VoxCPM2', revision: '7936080b41163874f38610f46f438e2c0757f9fd',
+    files: ['config.json', 'model.safetensors', 'audiovae.pth', 'special_tokens_map.json',
+      'tokenizer_config.json', 'tokenizer.json', 'tokenization_voxcpm2.py'],
+  }],
   ['qwen', {
     memory: [8, 16], work: [2, 8], runtime: [1, 3], weights: [2, 3],
     label: 'Qwen3-TTS 0.6B', revision: '5d83992436eae1d760afd27aff78a71d676296fc',
@@ -44,6 +51,10 @@ function isIntelMac({ platform, arch }) {
 }
 
 function engineSupportIssue(engine, runtime) {
+  if (engine === 'voxcpm2' && !(runtime.platform === 'darwin' && runtime.arch === 'arm64') &&
+      !(['win32', 'linux'].includes(runtime.platform) && runtime.arch === 'x64')) {
+    return 'VoxCPM2 requires Apple Silicon or a 64-bit Windows or Linux computer.'
+  }
   if (engine === 'csm' && (runtime.platform !== 'darwin' || runtime.arch !== 'arm64')) {
     return 'Sesame CSM requires an Apple Silicon Mac.'
   }
@@ -64,7 +75,7 @@ async function existingFile(filename, nonempty = false) {
 async function assetsFor(dataDir, engine, settings, platform, arch) {
   const cache = path.join(dataDir, 'runtimes', engine)
   const intelMac = isIntelMac({ platform, arch })
-  const runtime = path.join(cache, intelMac ? 'intel-python312-v1' : 'python312-v1')
+  const runtime = path.join(cache, intelMac ? 'intel-python312-v1' : engine === 'voxcpm2' ? 'python311-v1' : 'python312-v1')
   const envKey = engine.replaceAll('-', '_').toUpperCase()
   const pythonOverride = process.env[`MAESTRO_${envKey}_PYTHON`]
   const weightsOverride = process.env[`MAESTRO_${envKey}_BASE`]
@@ -120,7 +131,17 @@ async function detectNvidia(platform) {
   return devices.sort((a, b) => (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0))[0] ?? null
 }
 
-function limitsFor(engine, device, assets) {
+function trainingModeFor(engine, mode) {
+  if (engine !== 'voxcpm2') {
+    if (mode !== undefined) throw new Error('Voice creation mode is only available for VoxCPM2.')
+    return undefined
+  }
+  if (mode === undefined) return 'clone'
+  if (mode !== 'clone' && mode !== 'finetune') throw new Error('Choose a valid VoxCPM2 voice creation mode.')
+  return mode
+}
+
+function limitsFor(engine, device, assets, trainingMode) {
   const settings = engines.get(engine)
   if (!settings) throw new Error('Select a supported model.')
   const { cachedRuntime, cachedWeights } = assets
@@ -129,19 +150,25 @@ function limitsFor(engine, device, assets) {
   // Torch installations on Windows and Linux can bring additional CUDA wheels.
   const installationHeadroom = !cachedRuntime && device.platform !== 'darwin' ? 5 : 0
   const weights = cachedWeights ? noAdditionalSpace : settings.weights
+  const finetuning = trainingMode === 'finetune'
+  const memory = engine === 'voxcpm2'
+    ? finetuning ? [32, 64] : device.accelerator === 'apple-gpu' ? settings.memory : [16, 32]
+    : settings.memory
+  const work = finetuning ? [5, 20] : settings.work
   return {
-    minimumMemoryBytes: settings.memory[0] * GiB,
-    recommendedMemoryBytes: settings.memory[1] * GiB,
-    minimumDiskBytes: (settings.work[0] + runtime[0] + weights[0]) * GiB,
-    recommendedDiskBytes: (settings.work[1] + runtime[1] + weights[1] + installationHeadroom) * GiB,
+    minimumMemoryBytes: memory[0] * GiB,
+    recommendedMemoryBytes: memory[1] * GiB,
+    minimumDiskBytes: (work[0] + runtime[0] + weights[0]) * GiB,
+    recommendedDiskBytes: (work[1] + runtime[1] + weights[1] + installationHeadroom) * GiB,
     cachedRuntime,
     cachedWeights,
     cachedAssets: cachedRuntime && cachedWeights,
   }
 }
 
-function buildDeviceReadinessReport(engine, device, assets) {
-  const limits = limitsFor(engine, device, assets)
+function buildDeviceReadinessReport(engine, device, assets, mode) {
+  const trainingMode = trainingModeFor(engine, mode)
+  const limits = limitsFor(engine, device, assets, trainingMode)
   const issues = []
   const add = (id, severity, message) => issues.push({ id, severity, message })
   const supportIssue = engineSupportIssue(engine, device)
@@ -154,26 +181,38 @@ function buildDeviceReadinessReport(engine, device, assets) {
   } else if (device.freeDiskBytes < limits.minimumDiskBytes) {
     add('disk-minimum', 'blocker', `Make ${limits.minimumDiskBytes / GiB} GiB available on the drive that stores your voices, then check again.`)
   } else if (device.freeDiskBytes < limits.recommendedDiskBytes) {
-    add('disk-recommended', 'recommendation', `Allow ${limits.recommendedDiskBytes / GiB} GiB of free space for setup and training. Longer recordings can need more.`)
+    const action = trainingMode === 'clone' ? 'setup and cloning' : 'setup and training'
+    add('disk-recommended', 'recommendation', `Allow ${limits.recommendedDiskBytes / GiB} GiB of free space for ${action}. Longer recordings can need more.`)
   }
   if (device.totalMemoryBytes < limits.recommendedMemoryBytes) {
     const capacity = device.totalMemoryBytes < limits.minimumMemoryBytes
       ? `This device has less than the estimated ${limits.minimumMemoryBytes / GiB} GiB starting point.`
-      : 'Training can use additional memory as recordings get longer.'
+      : trainingMode === 'clone' ? 'VoxCPM2 can use additional memory for inference.'
+        : 'Training can use additional memory as recordings get longer.'
     add('memory', 'recommendation', `${capacity} Allow ${limits.recommendedMemoryBytes / GiB} GiB if possible.`)
   }
-  if (engine === 'f5' || (engine !== 'csm' && device.accelerator === 'cpu')) {
+  if (trainingMode === 'finetune') {
+    if (device.accelerator !== 'nvidia-detected' || !device.nvidia) {
+      add('voxcpm2-cuda', 'blocker', 'VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU. Reference cloning remains available on this computer.')
+    } else if (device.nvidia.memoryBytes !== null && device.nvidia.memoryBytes < 20 * GiB) {
+      add('voxcpm2-vram', 'blocker', 'VoxCPM2 fine-tuning needs about 20 GiB of GPU memory. Use a GPU with at least 24 GiB VRAM or choose reference cloning.')
+    } else {
+      add('voxcpm2-vram', 'recommendation', 'Allow at least 24 GiB of VRAM for VoxCPM2 fine-tuning. The training runtime verifies CUDA and memory before starting.')
+    }
+  } else if (trainingMode === 'clone') {
+    add('voxcpm2-hardware', 'recommendation', 'VoxCPM2 is a demanding model. 16 GiB of unified memory is recommended on Apple Silicon, with CUDA preferred on other computers. CPU inference can be slow.')
+  } else if (engine === 'f5' || (engine !== 'csm' && device.accelerator === 'cpu')) {
     add('cpu', 'recommendation', 'CPU training can take longer. Start with a short recording session.')
   } else if (device.accelerator === 'nvidia-detected') {
     add('nvidia', 'recommendation', 'ForgeMaestro detected an NVIDIA GPU. The training runtime checks CUDA support when it starts.')
   }
   return {
-    engine, checkedAt: new Date().toISOString(), ready: issues.every((issue) => issue.severity !== 'blocker'),
+    engine, ...(trainingMode ? { trainingMode } : {}), checkedAt: new Date().toISOString(), ready: issues.every((issue) => issue.severity !== 'blocker'),
     device, limits, issues,
   }
 }
 
-async function checkDeviceReadiness({ dataDir, engine, uvCommand }) {
+async function checkDeviceReadiness({ dataDir, engine, uvCommand, trainingMode }) {
   const settings = engines.get(engine)
   if (!settings) throw new Error('Select a supported model.')
   if (typeof dataDir !== 'string' || !path.isAbsolute(dataDir)) throw new Error('The local voice storage path is unavailable.')
@@ -192,7 +231,7 @@ async function checkDeviceReadiness({ dataDir, engine, uvCommand }) {
     uvAvailable: /^uv\s+\d/.test(uv ?? ''),
     nvidia,
   }
-  return buildDeviceReadinessReport(engine, device, assets)
+  return buildDeviceReadinessReport(engine, device, assets, trainingMode)
 }
 
-module.exports = { buildDeviceReadinessReport, checkDeviceReadiness, engineSupportIssue, isIntelMac }
+module.exports = { buildDeviceReadinessReport, checkDeviceReadiness, engineSupportIssue, isIntelMac, trainingModeFor }

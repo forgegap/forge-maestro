@@ -50,7 +50,7 @@ function sendState(state) {
 }
 
 function registerIpc(renderer) {
-  const deviceReadiness = (engine) => checkDeviceReadiness({ dataDir: studio.dataDir, engine, uvCommand: studio.uv })
+  const deviceReadiness = (engine, trainingMode) => checkDeviceReadiness({ dataDir: studio.dataDir, engine, uvCommand: studio.uv, trainingMode })
   const mcpLaunchSpec = {
     command: process.execPath,
     args: [path.join(__dirname, 'mcp-server.cjs'), mcp.endpointFile],
@@ -67,7 +67,7 @@ function registerIpc(renderer) {
     saveClip: (args) => studio.saveClip(args),
     getClip: (args) => studio.getClip(args),
     checkTakeSounds: (args) => soundReview.check(args),
-    getDeviceReadiness: ({ engine }) => deviceReadiness(engine),
+    getDeviceReadiness: ({ engine, trainingMode }) => deviceReadiness(engine, trainingMode),
     startPreparation: async ({ engine }) => {
       if (engine === 'kokoro') return studio.startPreparation({ engine })
       const report = await deviceReadiness(engine)
@@ -78,7 +78,7 @@ function registerIpc(renderer) {
     },
     startRecordingExample: (args) => studio.startRecordingExample(args),
     startTraining: async (args) => {
-      const report = await deviceReadiness(studio.projectEngine(args.projectId))
+      const report = await deviceReadiness(studio.projectEngine(args.projectId), args.trainingMode)
       if (!report.ready) {
         throw new Error(report.issues.find(({ severity }) => severity === 'blocker')?.message ?? 'Review your device check before training.')
       }

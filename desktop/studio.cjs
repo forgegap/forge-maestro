@@ -5,10 +5,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')
 const os = require('node:os')
-const { engineSupportIssue } = require('./device.cjs')
+const { engineSupportIssue, trainingModeFor } = require('./device.cjs')
 
 const ACTIVE = new Set(['queued', 'running'])
-const CATALOG = new Set(['qwen', 'gpt-sovits', 'f5', 'csm'])
+const CATALOG = new Set(['voxcpm2', 'qwen', 'gpt-sovits', 'f5', 'csm'])
 const KOKORO_VOICES = new Map([
   ['af_sarah', 'Sarah'], ['af_heart', 'Heart'], ['am_michael', 'Michael'],
   ['am_adam', 'Adam'], ['bf_emma', 'Emma'], ['bm_george', 'George'],
@@ -16,6 +16,7 @@ const KOKORO_VOICES = new Map([
 const MAX_CLIP_BYTES = 24 * 1024 * 1024
 const MAX_AUDIO_BYTES = 192 * 1024 * 1024
 const MAX_SCRIPT_CHARS = 20_000
+const MAX_INSTRUCTION_CHARS = 500
 const MAX_TURNS = 40
 const MAX_SCENE_PARTS = 200
 const MAX_EFFECT_BYTES = 8 * 1024 * 1024
@@ -28,6 +29,7 @@ const LOG_LIMIT = 100
 const TERMINATE_AFTER_MS = 1500
 
 const MODEL_ARTIFACTS = {
+  voxcpm2: {},
   qwen: { checkpoint: 'directory' },
   'gpt-sovits': { acoustic: 'file', semantic: 'file' },
   f5: { checkpoint: 'file', vocabulary: 'file' },
@@ -78,12 +80,23 @@ function wavBytes(wav, maxBytes) {
   return wav instanceof ArrayBuffer ? Buffer.from(wav) : Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength)
 }
 
-function languageFor(engine, input = 'English') {
+function engineLanguages(engine) {
+  if (engine === 'qwen') return [...LANGUAGES.values()]
+  return engine === 'voxcpm2' ? ['Auto', 'English'] : ['English']
+}
+
+function languageFor(engine, input = engine === 'voxcpm2' ? 'Auto' : 'English') {
   const language = LANGUAGES.get(string(input, 'language', 20).toLowerCase())
-  if (!language || (engine !== 'qwen' && language !== 'English')) {
-    throw new Error('Choose a language supported by this voice. This release offers more synthesis languages with Qwen.')
+  if (!engineLanguages(engine).includes(language)) {
+    throw new Error('Choose a language supported by this voice.')
   }
   return language
+}
+
+function instructionFor(engine, input) {
+  if (input === undefined) return undefined
+  if (engine !== 'voxcpm2') throw new Error('Emotion instructions are only available for VoxCPM2.')
+  return string(input, 'emotion instruction of at most 500 characters', MAX_INSTRUCTION_CHARS)
 }
 
 function styleFor(model, input) {
@@ -119,7 +132,7 @@ function narrationFor(input) {
   }
 }
 
-function parseTurn(model, text, language, initialStyle, narration) {
+function parseTurn(model, text, language, initialStyle, narration, instruction) {
   const cues = text.matchAll(SCRIPT_CUE)
   const parts = []
   let style = initialStyle
@@ -134,6 +147,7 @@ function parseTurn(model, text, language, initialStyle, narration) {
       language,
       ...(style ? { style } : {}),
       ...(narration ? { narration } : {}),
+      ...(instruction ? { instruction } : {}),
     })
   }
   for (const cue of cues) {
@@ -198,22 +212,47 @@ function pathInside(root, entry) {
   return resolvedEntry
 }
 
-function validateModel(engine, descriptor, workDir, dataDir) {
+function validateModel(engine, descriptor, workDir, dataDir, trainingMode) {
   if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor)) {
     throw new Error('The trainer did not return a usable model.')
   }
-  for (const [name, kind] of Object.entries(MODEL_ARTIFACTS[engine])) {
+  let artifacts = MODEL_ARTIFACTS[engine]
+  if (engine === 'voxcpm2') {
+    if (descriptor.trainingMode !== trainingMode || !descriptor.references ||
+        typeof descriptor.references !== 'object' || Array.isArray(descriptor.references) ||
+        !Object.keys(descriptor.references).length) {
+      throw new Error('VoxCPM2 did not create a usable voice with saved references.')
+    }
+    if (trainingMode === 'finetune') artifacts = { adapter: 'directory' }
+    else if (Object.hasOwn(descriptor, 'adapter')) throw new Error('The clone returned an unexpected adapter.')
+  }
+  for (const [name, kind] of Object.entries(artifacts)) {
     const file = string(descriptor[name], `model ${name}`, 2000)
     if (!path.isAbsolute(file)) throw new Error(`The trainer returned an invalid ${name} path.`)
-    const info = fs.statSync(pathInside(name === 'base' ? dataDir : workDir, file))
+    const resolved = pathInside(name === 'base' ? dataDir : workDir, file)
+    const info = fs.statSync(resolved)
     if (kind === 'directory' ? !info.isDirectory() : !info.isFile() || info.size === 0) {
       throw new Error(`The trainer did not create a usable ${name}.`)
+    }
+    if (engine === 'voxcpm2' && name === 'adapter') {
+      for (const filename of ['lora_weights.safetensors', 'lora_config.json']) {
+        const entry = path.join(resolved, filename)
+        if (!fs.existsSync(entry)) throw new Error('VoxCPM2 did not create a complete LoRA adapter.')
+        const artifact = fs.statSync(pathInside(resolved, entry))
+        if (!artifact.isFile() || artifact.size === 0) throw new Error('VoxCPM2 did not create a complete LoRA adapter.')
+      }
     }
   }
   for (const reference of Object.values(descriptor.references ?? {})) {
     const file = string(reference?.path, 'model reference path', 2000)
     if (!path.isAbsolute(file) || !fs.statSync(pathInside(workDir, file)).isFile()) {
       throw new Error('The trainer did not create a usable voice reference.')
+    }
+    if (engine === 'voxcpm2') {
+      string(reference.text, 'reference transcript', 4000)
+      if (readWavDuration(fs.readFileSync(audioPath(workDir, file, MAX_CLIP_BYTES))) < 1000) {
+        throw new Error('VoxCPM2 did not create a voice reference of at least one second.')
+      }
     }
   }
 }
@@ -404,6 +443,9 @@ class Studio extends EventEmitter {
       style: string(style, 'style', 120),
       durationMs: readWavDuration(bytes),
     }
+    if (project.engine === 'voxcpm2' && clip.durationMs > 30_000) {
+      throw new Error('Keep VoxCPM2 recordings within 30 seconds per take.')
+    }
     const directory = privateDirectory(this.#clipDirectory(project.id))
     atomicWrite(path.join(directory, `${id}.wav`), bytes)
     const oldIndex = project.clips.findIndex((record) => record.id === id)
@@ -554,14 +596,26 @@ class Studio extends EventEmitter {
     return this.getState().jobs.find(({ id }) => id === job.id)
   }
 
-  startTraining({ projectId, epochs }) {
+  startTraining({ projectId, epochs, trainingMode: mode }) {
     const project = this.#project(projectId)
     this.#requireEngine(project.engine)
+    const trainingMode = trainingModeFor(project.engine, mode)
+    if (trainingMode === 'finetune' && this.runtime.platform === 'darwin') {
+      throw new Error('VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU. Choose reference cloning on a Mac.')
+    }
+    if (trainingMode === 'clone') epochs = 1
     if (!Number.isInteger(epochs) || epochs < 1 || epochs > 1000) throw new Error('Choose between 1 and 1,000 epochs.')
     const clips = project.clips.filter(({ id }) => !/^T\d/i.test(id))
     if (clips.length === 0) throw new Error('Record a take outside the held-out listening test before training.')
+    if (trainingMode && !clips.some(({ durationMs }) => durationMs >= 1000)) {
+      throw new Error('Record at least one take lasting a second or longer to create a VoxCPM2 voice.')
+    }
+    if (trainingMode && clips.some(({ durationMs }) => durationMs > 30_000)) {
+      throw new Error('Keep VoxCPM2 recordings within 30 seconds per take.')
+    }
     const { job, workDir } = this.#prepareJob(project.id, 'training')
     job.engine = project.engine
+    if (trainingMode) job.trainingMode = trainingMode
     const clipDir = this.#clipDirectory(project.id)
     const snapshot = privateDirectory(path.join(workDir, 'recordings'))
     const trainingClips = clips.map((clip) => {
@@ -580,6 +634,7 @@ class Studio extends EventEmitter {
       dataDir: this.dataDir,
       workDir,
       speakerName: `maestro_${project.id.replaceAll('-', '').slice(0, 12)}`,
+      ...(trainingMode ? { trainingMode } : {}),
       epochs,
       clips: trainingClips,
     })
@@ -593,7 +648,7 @@ class Studio extends EventEmitter {
       name,
       engine,
       use: this.#state.projects.find((project) => project.id === projectId)?.use ?? 'personal',
-      languages: engine === 'qwen' ? [...LANGUAGES.values()] : ['English'],
+      languages: engineLanguages(engine),
       styles: Object.keys(descriptor.references ?? {}),
       effects: (effects ?? []).slice(),
     }))
@@ -618,7 +673,7 @@ class Studio extends EventEmitter {
     }
   }
 
-  startSynthesis({ modelId, text, style, language, narration }, { source } = {}) {
+  startSynthesis({ modelId, text, style, language, narration, instruction }, { source } = {}) {
     const preset = source === 'mcp' ? KOKORO_VOICES.get(modelId) : undefined
     const model = preset
       ? { id: modelId, engine: 'kokoro', name: preset.name, descriptor: { voice: preset.voice } }
@@ -626,12 +681,13 @@ class Studio extends EventEmitter {
     this.#requireEngine(model.engine)
     const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
     const styleInput = style ? string(style, 'style', 120) : undefined
-    const requestedStyle = preset && styleInput ? styleFor(model, styleInput) : styleInput
+    const requestedStyle = (preset || model.engine === 'voxcpm2') && styleInput ? styleFor(model, styleInput) : styleInput
     const requestedLanguage = languageFor(model.engine, language)
     const settings = narrationFor(narration)
+    const emotionInstruction = instructionFor(model.engine, instruction)
     if (!preset && requestedText.search(SCRIPT_CUE) !== -1) {
       const reference = requestedStyle ? styleFor(model, requestedStyle) : undefined
-      const parts = parseTurn(model, requestedText, requestedLanguage, reference, settings)
+      const parts = parseTurn(model, requestedText, requestedLanguage, reference, settings, emotionInstruction)
       return this.#compose(model, parts, false, source)
     }
     const { job, workDir } = this.#prepareJob(model.projectId, 'synthesis', model.id)
@@ -644,6 +700,7 @@ class Studio extends EventEmitter {
       language: requestedLanguage,
       ...(requestedStyle ? { style: requestedStyle } : {}),
       ...(settings ? { narration: settings } : {}),
+      ...(emotionInstruction ? { instruction: emotionInstruction } : {}),
       model: model.descriptor,
     })
     return this.getState().jobs.find(({ id }) => id === job.id)
@@ -664,7 +721,7 @@ class Studio extends EventEmitter {
       if (total > MAX_SCRIPT_CHARS) throw new Error('Keep the full script within 20,000 characters.')
       const language = languageFor(model.engine, turn.language)
       const style = turn.style ? styleFor(model, turn.style) : undefined
-      return parseTurn(model, text, language, style, narrationFor(turn.narration))
+      return parseTurn(model, text, language, style, narrationFor(turn.narration), instructionFor(model.engine, turn.instruction))
     })
     return this.#compose(firstModel, parts, true)
   }
@@ -864,8 +921,8 @@ class Studio extends EventEmitter {
         } else if (job.kind === 'training') {
           const descriptor = active.result.model
           const project = this.#project(job.projectId)
-          validateModel(project.engine, descriptor, workDir, this.dataDir)
-          const model = { id: randomUUID(), projectId: project.id, engine: project.engine, name: project.name, labels: project.labels ?? [], createdAt: clock(), jobId: job.id, descriptor }
+          validateModel(project.engine, descriptor, workDir, this.dataDir, job.trainingMode)
+          const model = { id: randomUUID(), projectId: project.id, engine: project.engine, name: project.name, labels: project.labels ?? [], createdAt: clock(), jobId: job.id, descriptor, ...(job.trainingMode ? { trainingMode: job.trainingMode } : {}) }
           job.modelId = model.id
           this.#state.models.unshift(model)
         } else {

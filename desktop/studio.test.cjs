@@ -417,3 +417,103 @@ test('prepares model files as a background job without a project or recording', 
   assert.deepEqual(studio.getState().projects, [])
   assert.deepEqual(new Studio(options).getState().jobs, studio.getState().jobs)
 })
+
+test('creates VoxCPM2 clones and LoRA voices, and carries instructions through direct and composed generation', async (t) => {
+  const { studio, requests, options } = fixture(t, (command, request) => {
+    const send = (value) => 'console.log(' + JSON.stringify(JSON.stringify(value)) + ')'
+    if (command === 'train') {
+      const adapter = path.join(request.workDir, 'adapter')
+      const model = {
+        trainingMode: request.trainingMode,
+        references: { neutral: { path: request.clips[0].path, text: request.clips[0].text } },
+        ...(request.trainingMode === 'finetune' ? { adapter } : {}),
+      }
+      return [
+        'const fs = require("node:fs")',
+        ...(request.trainingMode === 'finetune' ? [
+          'fs.mkdirSync(' + JSON.stringify(adapter) + ')',
+          'fs.writeFileSync(' + JSON.stringify(path.join(adapter, 'lora_weights.safetensors')) + ', "adapter")',
+          'fs.writeFileSync(' + JSON.stringify(path.join(adapter, 'lora_config.json')) + ', "{}")',
+        ] : []),
+        send({ type: 'result', model }),
+      ].join('\n')
+    }
+    const preview = path.join(request.workDir, 'preview.wav')
+    return [
+      'require("node:fs").writeFileSync(' + JSON.stringify(preview) + ', Buffer.from(' + JSON.stringify(wav().toString('base64')) + ', "base64"))',
+      send({ type: 'result', audioPath: preview }),
+    ].join('\n')
+  }, { platform: 'linux', arch: 'x64' })
+
+  const project = studio.createProject({ name: 'Launch narrator', use: 'commercial', engine: 'voxcpm2' })
+  assert.throws(() => save(studio, project, 'N001', 31), /30 seconds/)
+  save(studio, project, 'T001', 2)
+  assert.throws(() => studio.startTraining({ projectId: project.id }), /held-out listening test/)
+  save(studio, project, 'N001', 4)
+  assert.throws(() => studio.startTraining({ projectId: project.id, trainingMode: 'invalid' }), /valid VoxCPM2/)
+
+  const cloned = await waitForJob(studio, studio.startTraining({ projectId: project.id }).id)
+  assert.equal(cloned.state, 'succeeded', cloned.error)
+  assert.equal(cloned.trainingMode, 'clone')
+  const cloneRequest = requests[0].request
+  assert.equal(cloneRequest.trainingMode, 'clone')
+  assert.equal(cloneRequest.epochs, 1)
+  assert.deepEqual(cloneRequest.clips.map(({ id }) => id), ['N001'])
+  assert.equal(studio.modelDirectory({ modelId: cloned.modelId }), cloneRequest.workDir)
+  const voice = studio.getState().models.find(({ id }) => id === cloned.modelId)
+  assert.equal(voice.trainingMode, 'clone')
+  assert.equal(voice.descriptor, undefined)
+  assert.deepEqual(studio.listMcpVoices().find(({ id }) => id === cloned.modelId).languages, ['Auto', 'English'])
+
+  const tuned = await waitForJob(studio, studio.startTraining({ projectId: project.id, epochs: 2, trainingMode: 'finetune' }).id)
+  assert.equal(tuned.state, 'succeeded', tuned.error)
+  assert.equal(tuned.trainingMode, 'finetune')
+  assert.equal(requests[1].request.trainingMode, 'finetune')
+  assert.equal(requests[1].request.epochs, 2)
+
+  for (const instruction of ['', 'x'.repeat(501), 12]) {
+    assert.throws(() => studio.startSynthesis({ modelId: cloned.modelId, text: 'Hello', instruction }), /emotion instruction/)
+  }
+  assert.equal(requests.length, 2)
+
+  const instruction = 'Sound excited and confident, with a little suspense.'
+  const direct = studio.startSynthesis({ modelId: tuned.modelId, text: 'This is our launch.', style: 'neutral', instruction })
+  assert.equal(requests[2].request.instruction, instruction)
+  assert.equal(requests[2].request.language, 'Auto')
+  assert.equal(requests[2].request.model.trainingMode, 'finetune')
+  assert.ok(requests[2].request.model.adapter)
+  assert.equal((await waitForJob(studio, direct.id)).state, 'succeeded')
+
+  const scripted = studio.startDialogue({ turns: [
+    { modelId: cloned.modelId, text: 'The news is here. [pause] We are live!', instruction },
+    { modelId: tuned.modelId, text: 'And this is just the beginning.', instruction: 'Quiet and suspenseful' },
+  ] })
+  assert.equal(requests[3].command, 'compose')
+  assert.deepEqual(requests[3].request.parts.map(({ kind, instruction }) => ({ kind, instruction })), [
+    { kind: 'speech', instruction }, { kind: 'pause', instruction: undefined },
+    { kind: 'speech', instruction }, { kind: 'speech', instruction: 'Quiet and suspenseful' },
+  ])
+  assert.equal((await waitForJob(studio, scripted.id)).state, 'succeeded')
+  const reopened = new Studio(options)
+  t.after(() => reopened.close())
+  assert.deepEqual(reopened.getState().models, studio.getState().models)
+  assert.throws(() => reopened.startSynthesis({ modelId: 'kokoro-af_heart', text: 'Hello', instruction }, { source: 'mcp' }), /only available for VoxCPM2/)
+})
+
+test('rejects a VoxCPM2 result without its requested adapter or reference', async (t) => {
+  const { studio } = fixture(t, (_command, request) => {
+    const model = request.trainingMode === 'finetune'
+      ? { trainingMode: 'finetune', references: { neutral: { path: request.clips[0].path, text: request.clips[0].text } } }
+      : { trainingMode: 'clone', references: {} }
+    return 'console.log(' + JSON.stringify(JSON.stringify({ type: 'result', model })) + ')'
+  }, { platform: 'linux', arch: 'x64' })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'voxcpm2' })
+  save(studio, project, 'N001', 3)
+  const clone = await waitForJob(studio, studio.startTraining({ projectId: project.id }).id)
+  assert.equal(clone.state, 'failed')
+  assert.match(clone.error, /saved references/)
+  const tuned = await waitForJob(studio, studio.startTraining({ projectId: project.id, epochs: 1, trainingMode: 'finetune' }).id)
+  assert.equal(tuned.state, 'failed')
+  assert.match(tuned.error, /adapter/)
+  assert.deepEqual(studio.getState().models, [])
+})
