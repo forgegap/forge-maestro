@@ -10,8 +10,10 @@ const REQUEST_FAILED = 'ForgeMaestro could not complete the request. Check the a
 const MAX_ENDPOINT_BYTES = 1024
 const MAX_RESPONSE_BYTES = 1024 * 1024
 const REQUEST_TIMEOUT_MS = 5000
+const UNSUPPORTED_TOOL_ARGUMENTS = 'Choose a supported MCP tool and its arguments.'
 const TOOL_ERRORS = new Set([
   UNAVAILABLE,
+  UNSUPPORTED_TOOL_ARGUMENTS,
   'Finish or cancel the current job before starting another.',
   'This MCP generation could not be found.',
   'This model could not be found.',
@@ -104,6 +106,16 @@ async function callForgeMaestro(file, method, params) {
   })
 }
 
+async function invokeTool(file, name, params) {
+  if (name !== 'list_voices') return callForgeMaestro(file, name, params)
+  try {
+    return await callForgeMaestro(file, name, { includeBuiltIn: true })
+  } catch (error) {
+    if (error.message !== UNSUPPORTED_TOOL_ARGUMENTS) throw error
+    return callForgeMaestro(file, name, {})
+  }
+}
+
 async function startServer(file) {
   const [{ McpServer }, { serveStdio }, { z }] = await Promise.all([
     import('@modelcontextprotocol/server'),
@@ -181,7 +193,7 @@ async function startServer(file) {
     for (const { name, description, inputSchema, response, annotations } of tools) {
       server.registerTool(name, { description, inputSchema, annotations }, async params => {
         try {
-          const result = await callForgeMaestro(file, name, name === 'list_voices' ? { includeBuiltIn: true } : params)
+          const result = await invokeTool(file, name, params)
           const decoded = response.safeParse(result)
           if (!decoded.success) throw new Error(INVALID_RESPONSE)
           return {

@@ -115,6 +115,26 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
   })
 }
 
+test('accepts trained voices from an older desktop bridge', { timeout: 15000 }, async t => {
+  const fixture = await createFixture(t, ({ params }, reply) => {
+    if (params.includeBuiltIn) {
+      return respondJson(reply, { error: 'Choose a supported MCP tool and its arguments.' }, 400)
+    }
+    return respondJson(reply, { result: { voices: [{
+      id: 'voice-1', name: 'Saved voice', engine: 'qwen', use: 'personal',
+      languages: ['English'], styles: [], effects: [],
+    }] } })
+  })
+  await fixture.activate()
+  const client = await connect(t, fixture.endpointFile, 'legacy')
+  const voices = await client.callTool({ name: 'list_voices' })
+  assert.equal(voices.structuredContent.voices[0].id, 'voice-1')
+  assert.deepEqual(fixture.calls, [
+    { method: 'list_voices', params: { includeBuiltIn: true } },
+    { method: 'list_voices', params: {} },
+  ])
+})
+
 test('rejects unsafe input, refuses redirects, and exposes only sanitized bridge errors', { timeout: 15000 }, async t => {
   let replyMode = 'redirect'
   const fixture = await createFixture(t, ({ method }, reply) => {
