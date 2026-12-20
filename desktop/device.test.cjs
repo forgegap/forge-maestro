@@ -92,6 +92,8 @@ test('VoxCPM2 reference cloning and fine-tuning have mode-specific hardware guid
   const nvidia = { ...ready, arch: 'x64', platform: 'win32', accelerator: 'nvidia-detected',
     totalMemoryBytes: 64 * GiB, nvidia: { name: 'NVIDIA GPU', memoryBytes: 24 * GiB } }
   assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, true)
+  nvidia.nvidia.memoryBytes = 20_000_000_000
+  assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, true)
   nvidia.nvidia.memoryBytes = 16 * GiB
   assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, false)
   assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets).ready, true)

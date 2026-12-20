@@ -199,16 +199,16 @@ function buildDeviceReadinessReport(engine, device, assets, mode) {
       }
     } else if (device.accelerator !== 'nvidia-detected' || !device.nvidia) {
       add('voxcpm2-cuda', 'blocker', 'VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU or a high-memory Apple Silicon Mac. Reference cloning remains available.')
-    } else if (device.nvidia.memoryBytes !== null && device.nvidia.memoryBytes < 20 * GiB) {
-      add('voxcpm2-vram', 'blocker', 'VoxCPM2 fine-tuning needs about 20 GiB of GPU memory. Use a GPU with at least 24 GiB VRAM or choose reference cloning.')
+    } else if (device.nvidia.memoryBytes !== null && device.nvidia.memoryBytes < 20_000_000_000) {
+      add('voxcpm2-vram', 'blocker', 'VoxCPM2 fine-tuning needs about 20 GB of GPU memory. Use a GPU with at least 24 GiB VRAM or choose reference cloning.')
     } else {
       add('voxcpm2-vram', 'recommendation', 'Allow at least 24 GiB of VRAM for VoxCPM2 fine-tuning. The training runtime verifies CUDA and memory before starting.')
     }
   } else if (trainingMode === 'clone') {
-    if (Number.isFinite(device.nvidia?.memoryBytes) && device.nvidia.memoryBytes < 8 * GiB) {
-      add('voxcpm2-inference-vram', 'recommendation', 'This NVIDIA GPU has less than 8 GiB VRAM. VoxCPM2 will use the slower CPU runtime.')
+    if (Number.isFinite(device.nvidia?.memoryBytes) && device.nvidia.memoryBytes < 8_000_000_000) {
+      add('voxcpm2-inference-vram', 'recommendation', 'This NVIDIA GPU has less than 8 GB VRAM. VoxCPM2 will use the slower CPU runtime.')
     }
-    add('voxcpm2-hardware', 'recommendation', 'VoxCPM2 is demanding. Allow at least 16 GiB of memory, ideally 32 GiB. Apple Silicon and CPU playback can be slow. NVIDIA CUDA with at least 8 GiB VRAM is preferred.')
+    add('voxcpm2-hardware', 'recommendation', 'VoxCPM2 is demanding. Allow at least 16 GiB of memory, ideally 32 GiB. Apple Silicon and CPU playback can be slow. NVIDIA CUDA with at least 8 GB VRAM is preferred.')
   } else if (engine === 'f5' || (engine !== 'csm' && device.accelerator === 'cpu')) {
     add('cpu', 'recommendation', 'CPU training can take longer. Start with a short recording session.')
   } else if (device.accelerator === 'nvidia-detected') {

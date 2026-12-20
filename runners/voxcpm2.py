@@ -21,8 +21,8 @@ VOXCPM_FILES = [
     "tokenizer_config.json", "special_tokens_map.json", "tokenization_voxcpm2.py",
 ]
 LORA_FILES = ("lora_weights.safetensors", "lora_config.json")
-MIN_CUDA_BYTES = 20 * 1024**3
-MIN_PLAYBACK_CUDA_BYTES = 8 * 1024**3
+MIN_CUDA_BYTES = 20_000_000_000
+MIN_PLAYBACK_CUDA_BYTES = 8_000_000_000
 MIN_MPS_TRAIN_MEMORY = 64 * 1024**3
 REFERENCE_SECONDS = 10
 SAMPLE_RATE = 16_000
