@@ -115,10 +115,22 @@ def dataset_manifest(clips, directory):
     return manifest
 
 
+def largest_cuda_device(torch):
+    return max(range(torch.cuda.device_count()), key=lambda n: torch.cuda.get_device_properties(n).total_memory)
+
+
+def playback_device(torch):
+    if torch.cuda.is_available():
+        return f"cuda:{largest_cuda_device(torch)}"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def training_device_env(torch):
     if not torch.cuda.is_available():
         raise RuntimeError("VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU with at least 20 GB VRAM. Choose reference cloning instead.")
-    index = max(range(torch.cuda.device_count()), key=lambda n: torch.cuda.get_device_properties(n).total_memory)
+    index = largest_cuda_device(torch)
     if torch.cuda.get_device_properties(index).total_memory < MIN_CUDA_BYTES:
         raise RuntimeError("VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU with at least 20 GB VRAM. Choose reference cloning instead.")
     visible = os.environ.get("CUDA_VISIBLE_DEVICES")
@@ -212,6 +224,7 @@ def instructed_text(text, instruction):
 
 def voxcpm_synthesize(request):
     import soundfile as sf
+    import torch
     from engines import model_reference
 
     _, work = roots(request)
@@ -234,6 +247,7 @@ def voxcpm_synthesize(request):
     progress("Loading your VoxCPM2 voice")
     voice = VoxCPM.from_pretrained(
         str(base), load_denoiser=False, optimize=False, local_files_only=True, lora_config=config,
+        device=playback_device(torch),
     )
     if adapter is not None:
         # Safetensors loads on CPU, then upstream copies directly into live device

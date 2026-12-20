@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from runtime import validate
 from voxcpm2 import (
     LORA_FILES, MIN_CUDA_BYTES, dataset_manifest, instructed_text, training_config,
-    training_device_env, voxcpm_train, voxcpm_synthesize,
+    training_device_env, voxcpm_train, voxcpm_synthesize, playback_device,
 )
 
 
@@ -146,6 +146,10 @@ class VoxCPM2Test(unittest.TestCase):
             with (
                 patch.dict(sys.modules, {
                     "soundfile": SimpleNamespace(write=Mock()),
+                    "torch": SimpleNamespace(
+                        cuda=SimpleNamespace(is_available=lambda: False),
+                        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: True)),
+                    ),
                     "voxcpm": SimpleNamespace(VoxCPM=SimpleNamespace(from_pretrained=factory)),
                     "voxcpm.model.voxcpm2": SimpleNamespace(LoRAConfig=config),
                 }),
@@ -157,6 +161,7 @@ class VoxCPM2Test(unittest.TestCase):
             ):
                 self.assertEqual(voxcpm_synthesize(request), str(root / "job" / "preview.wav"))
             self.assertEqual(factory.call_args.kwargs["lora_config"], {"r": 32})
+            self.assertEqual(factory.call_args.kwargs["device"], "mps")
             self.assertEqual(voice.tts_model.load_lora_weights.call_args.args[0], str(adapter / LORA_FILES[0]))
             self.assertEqual(voice.generate.call_args.kwargs["text"], "(Excited)Welcome!")
             self.assertIn("reference_wav_path", voice.generate.call_args.kwargs)
@@ -168,6 +173,7 @@ class VoxCPM2Test(unittest.TestCase):
         cuda.is_available = lambda: True
         cuda.device_count = lambda: 2
         cuda.get_device_properties = lambda index: SimpleNamespace(total_memory=[12 * 1024**3, MIN_CUDA_BYTES][index])
+        self.assertEqual(playback_device(SimpleNamespace(cuda=cuda)), "cuda:1")
         with patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0,3"}):
             self.assertEqual(training_device_env(SimpleNamespace(cuda=cuda)), {"CUDA_VISIBLE_DEVICES": "3"})
 
