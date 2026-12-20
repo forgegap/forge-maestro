@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from runtime import validate
 from voxcpm2 import (
     LORA_FILES, MIN_CUDA_BYTES, dataset_manifest, instructed_text, training_config,
-    training_device_env, voxcpm_train,
+    training_device_env, voxcpm_train, voxcpm_synthesize,
 )
 
 
@@ -83,6 +83,83 @@ class VoxCPM2Test(unittest.TestCase):
             self.assertEqual(config["batch_size"], 1)
             self.assertEqual(config["sample_rate"], 16_000)
             self.assertTrue(config["lora"]["enable_dit"])
+
+    def test_finetuning_exports_only_adapter_files(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            request = {
+                "engine": "voxcpm2", "dataDir": str(root / "engine-data"), "workDir": str(root / "job"),
+                "speakerName": "Speaker", "clips": [{"text": "Hello"}], "epochs": 3, "trainingMode": "finetune",
+            }
+            references = {"neutral": {"path": str(root / "reference.wav"), "text": "Hello"}}
+
+            def trainer(args, **options):
+                config = json.loads(Path(args[-1]).read_text())
+                self.assertEqual(config["num_iters"], 3)
+                self.assertEqual(options["env"]["CUDA_VISIBLE_DEVICES"], "1")
+                final = Path(config["save_path"]) / "step_0000003"
+                final.mkdir(parents=True)
+                for name in (*LORA_FILES, "optimizer.pth"):
+                    (final / name).write_bytes(b"checkpoint")
+
+            with (
+                patch.dict(sys.modules, {"torch": SimpleNamespace(), "yaml": SimpleNamespace(safe_dump=json.dumps)}),
+                patch("voxcpm2.training_device_env", return_value={"CUDA_VISIBLE_DEVICES": "1"}),
+                patch("voxcpm2.voxcpm_weights", return_value=root / "base"),
+                patch("voxcpm2.source_for", return_value=root / "source"),
+                patch("voxcpm2.save_reference_recordings", return_value=references),
+                patch("voxcpm2.dataset_manifest", return_value=root / "dataset.jsonl"),
+                patch("voxcpm2.launch", side_effect=trainer),
+            ):
+                model = voxcpm_train(request)
+            self.assertEqual(model["trainingMode"], "finetune")
+            self.assertEqual(sorted(file.name for file in Path(model["adapter"]).iterdir()), sorted(LORA_FILES))
+
+    def test_finetuned_playback_loads_adapter_and_uses_native_instruction(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            adapter = root / "adapter"
+            adapter.mkdir()
+            (adapter / LORA_FILES[0]).write_bytes(b"weights")
+            (adapter / LORA_FILES[1]).write_text(json.dumps({"lora_config": {"r": 32}}))
+            reference = root / "reference.wav"
+            reference.touch()
+            model = {
+                "trainingMode": "finetune", "adapter": str(adapter),
+                "references": {"neutral": {"path": str(reference), "text": "Hello"}},
+            }
+            request = {
+                "engine": "voxcpm2", "dataDir": str(root / "engine-data"), "workDir": str(root / "job"),
+                "model": model, "text": "Welcome!", "instruction": "Excited",
+            }
+            voice = SimpleNamespace(
+                tts_model=SimpleNamespace(sample_rate=48_000, load_lora_weights=Mock(return_value=(["lora_A"], []))),
+                generate=Mock(return_value=[1]),
+            )
+            factory = Mock(return_value=voice)
+            config = Mock(return_value={"r": 32})
+
+            def write_script(work, text, render, **kwargs):
+                self.assertEqual(render(text), ([1], 48_000))
+                return str(work / "preview.wav")
+
+            with (
+                patch.dict(sys.modules, {
+                    "soundfile": SimpleNamespace(write=Mock()),
+                    "voxcpm": SimpleNamespace(VoxCPM=SimpleNamespace(from_pretrained=factory)),
+                    "voxcpm.model.voxcpm2": SimpleNamespace(LoRAConfig=config),
+                }),
+                patch("voxcpm2.source_for", return_value=root / "source"),
+                patch("voxcpm2.voxcpm_weights", return_value=root / "base"),
+                patch("voxcpm2.normalized_recording", return_value=[0]),
+                patch("voxcpm2.write_script", side_effect=write_script),
+                patch.object(sys, "path", list(sys.path)),
+            ):
+                self.assertEqual(voxcpm_synthesize(request), str(root / "job" / "preview.wav"))
+            self.assertEqual(factory.call_args.kwargs["lora_config"], {"r": 32})
+            self.assertEqual(voice.tts_model.load_lora_weights.call_args.args[0], str(adapter / LORA_FILES[0]))
+            self.assertEqual(voice.generate.call_args.kwargs["text"], "(Excited)Welcome!")
+            self.assertIn("reference_wav_path", voice.generate.call_args.kwargs)
 
     def test_finetuning_requires_cuda_and_chooses_largest_device(self):
         cuda = SimpleNamespace(is_available=lambda: False)
