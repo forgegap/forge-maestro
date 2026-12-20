@@ -52,7 +52,7 @@ In ForgeMaestro, open **Integrations** and enable local MCP. Select **Install** 
 
 For Codex and Grok Build, start a new session after installing. You can also select **Copy setup** to configure an entry manually or choose **Other MCP clients** for a generic local stdio configuration.
 
-Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a built-in Kokoro 82M voice or a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries and narration settings. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
+Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a built-in Kokoro 82M voice or a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Use `cancel_speech` with the same job ID to cancel a generation started through MCP. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries and narration settings. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
 
 ## Models
 

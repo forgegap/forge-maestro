@@ -570,7 +570,7 @@ class Studio extends EventEmitter {
     const builtIn = Array.from(KOKORO_VOICES, ([id, { name }]) => ({
       id, name, engine: 'kokoro', use: 'commercial', languages: ['English'], styles: [], effects: [],
     }))
-    return [...builtIn, ...trained]
+    return [...trained, ...builtIn]
   }
 
   getMcpSpeech(jobId) {
