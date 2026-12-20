@@ -26,3 +26,16 @@ The runtime definitions are in `runtime.py` and the model revisions are in `engi
 Synthesis accepts scripts of up to 20,000 characters. The worker loads the selected voice once, generates bounded passages in order and reports the current part. It writes each passage into a single WAV with short pauses between parts. The desktop app can save the WAV directly or use its local FFmpeg runtime to export MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The conversion runtime downloads on first use. Text and audio stay local.
 
 Composition accepts up to 200 ordered parts and 20,000 spoken characters. Each speech part uses the selected registered voice and can specify its provider's supported language or reference delivery. A pause contributes 400 ms of silence. An effect uses a recorded WAV snapshot from the composition job. The worker joins all parts in a mono 24 kHz PCM WAV and reports progress as each part completes. Script parsing and model eligibility are handled by the desktop app before the worker runs.
+
+
+## Preload Kokoro narration
+
+ForgeMaestro offers six built-in Kokoro 82M English voices through MCP. It prepares their isolated ONNX runtime and verifies both model files on the first request. The ONNX model and voice vectors total about 354 MB. After setup, synthesis works offline.
+
+To prepare before the first request, run `uv run --no-project --python 3.12 python runners/runner.py prepare --request /absolute/path/to/request.json` from the repository. Use your ForgeMaestro Studio engine-data directory for `dataDir` and a private temporary directory for `workDir`.
+
+```json
+{"engine":"kokoro","dataDir":"/absolute/path/to/studio/engine-data","workDir":"/absolute/path/to/private/prepare"}
+```
+
+To build an installer with the weights included, run `python3 runners/kokoro_assets.py --output build/runtime/kokoro` before packaging. Add `--seed /path/to/verified/model/files` to copy existing weights after their size and checksum are verified. ForgeMaestro copies them to its application cache when needed. An installer still needs to provision the Python packages on the first use. [Kokoro model and voice release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)

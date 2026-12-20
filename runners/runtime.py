@@ -16,6 +16,7 @@ import urllib.request
 import zipfile
 
 from intel_runtime import is_intel_mac, qwen_runtime_for
+from kokoro_assets import PRESET_VOICES
 from narration import narration_settings
 
 
@@ -27,6 +28,7 @@ QWEN_LANGUAGES = (
 
 
 PLANS = {
+    "kokoro": {"packages": ["kokoro-onnx==0.6.1", "soundfile==0.13.1"]},
     "qwen": {
         "source": ("shisaq", "qwen3-tts-console", "8ff0d62ab6fd3be3228c6f389b447316db3073c8"),
         "packages": ["qwen-tts==0.1.1", "torch==2.16.0", "torchaudio==2.11.1"],
@@ -80,6 +82,8 @@ def validate(request: Any, action: str) -> dict:
         raise ValueError("Select a supported model.")
     validate_directories(request)
     if action == "train":
+        if request["engine"] == "kokoro":
+            raise ValueError("Kokoro presets are ready-made voices and do not support training.")
         if not isinstance(request.get("speakerName"), str) or not request["speakerName"].strip():
             raise ValueError("Enter a speaker name.")
         epochs = request.get("epochs")
@@ -100,7 +104,11 @@ def validate(request: Any, action: str) -> dict:
         if len(request["text"]) > MAX_SCRIPT_LENGTH or "\0" in request["text"]:
             raise ValueError(f"Enter a script of up to {MAX_SCRIPT_LENGTH:,} characters.")
         if not isinstance(request.get("model"), dict):
-            raise ValueError("Choose a trained voice.")
+            raise ValueError("Choose a voice.")
+        if request["engine"] == "kokoro":
+            voice = request["model"].get("voice")
+            if not isinstance(voice, str) or voice not in PRESET_VOICES:
+                raise ValueError("Choose a supported Kokoro voice.")
         narration_settings(request.get("narration", {}))
         style = request.get("style")
         if style is not None and (not isinstance(style, str) or len(style) > 120 or "\0" in style):
@@ -165,14 +173,14 @@ def runtime_for(request: dict) -> Path:
     if engine == "csm" and (sys.platform != "darwin" or platform.machine() != "arm64"):
         raise RuntimeError("Sesame CSM training and playback require an Apple Silicon Mac.")
     intel_mac = is_intel_mac()
-    if intel_mac and engine != "qwen":
+    if intel_mac and engine not in {"qwen", "kokoro"}:
         raise RuntimeError("Choose Qwen3-TTS for voice training and playback on Intel Macs.")
     cache, _ = roots(request)
     override = os.environ.get(f"MAESTRO_{env_key(request)}_PYTHON")
     if override:
         return Path(override)
-    source = source_for(request)
-    if intel_mac:
+    source = source_for(request) if engine != "kokoro" else None
+    if intel_mac and engine == "qwen":
         uv = os.environ.get("MAESTRO_UV") or shutil.which("uv")
         if not uv:
             raise RuntimeError("Install uv or reopen ForgeMaestro with its bundled runtime enabled.")

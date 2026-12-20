@@ -9,6 +9,10 @@ const { engineSupportIssue } = require('./device.cjs')
 
 const ACTIVE = new Set(['queued', 'running'])
 const CATALOG = new Set(['qwen', 'gpt-sovits', 'f5', 'csm'])
+const KOKORO_VOICES = new Map([
+  ['af_sarah', 'Sarah'], ['af_heart', 'Heart'], ['am_michael', 'Michael'],
+  ['am_adam', 'Adam'], ['bf_emma', 'Emma'], ['bm_george', 'George'],
+].map(([voice, name]) => [`kokoro-${voice}`, { name: `Kokoro ${name}`, voice }]))
 const MAX_CLIP_BYTES = 24 * 1024 * 1024
 const MAX_AUDIO_BYTES = 192 * 1024 * 1024
 const MAX_SCRIPT_CHARS = 20_000
@@ -281,6 +285,7 @@ class Studio extends EventEmitter {
     this.runtime = runtime
     this.launch = launch
     this.uv = selectUv(resources)
+    this.kokoroSeed = resources && path.join(resources, 'bin', 'kokoro')
     this.dataDir = privateDirectory(path.join(this.directory, 'engine-data'))
     try {
       this.#state = JSON.parse(fs.readFileSync(this.file, 'utf8'))
@@ -509,7 +514,7 @@ class Studio extends EventEmitter {
   }
 
   startPreparation({ engine }) {
-    if (!CATALOG.has(engine)) throw new Error('Choose a valid model.')
+    if (!CATALOG.has(engine) && engine !== 'kokoro') throw new Error('Choose a valid model.')
     this.#requireEngine(engine)
     const { job, workDir } = this.#prepareJob(undefined, 'preparation')
     job.engine = engine
@@ -552,7 +557,7 @@ class Studio extends EventEmitter {
 
   listMcpVoices() {
     const available = this.#state.models.filter(({ engine }) => !engineSupportIssue(engine, this.runtime))
-    return available.map(({ id, name, engine, projectId, descriptor, effects }) => ({
+    const trained = available.map(({ id, name, engine, projectId, descriptor, effects }) => ({
       id,
       name,
       engine,
@@ -561,6 +566,11 @@ class Studio extends EventEmitter {
       styles: Object.keys(descriptor.references ?? {}),
       effects: (effects ?? []).slice(),
     }))
+    if (engineSupportIssue('kokoro', this.runtime)) return trained
+    const builtIn = Array.from(KOKORO_VOICES, ([id, { name }]) => ({
+      id, name, engine: 'kokoro', use: 'commercial', languages: ['English'], styles: [], effects: [],
+    }))
+    return [...builtIn, ...trained]
   }
 
   getMcpSpeech(jobId) {
@@ -578,13 +588,17 @@ class Studio extends EventEmitter {
   }
 
   startSynthesis({ modelId, text, style, language, narration }, { source } = {}) {
-    const model = this.#model(modelId)
+    const preset = source === 'mcp' ? KOKORO_VOICES.get(modelId) : undefined
+    const model = preset
+      ? { id: modelId, engine: 'kokoro', name: preset.name, descriptor: { voice: preset.voice } }
+      : this.#model(modelId)
     this.#requireEngine(model.engine)
     const requestedText = string(text, 'script of at most 20,000 characters', MAX_SCRIPT_CHARS)
-    const requestedStyle = style ? string(style, 'style', 120) : undefined
+    const styleInput = style ? string(style, 'style', 120) : undefined
+    const requestedStyle = preset && styleInput ? styleFor(model, styleInput) : styleInput
     const requestedLanguage = languageFor(model.engine, language)
     const settings = narrationFor(narration)
-    if (requestedText.search(SCRIPT_CUE) !== -1) {
+    if (!preset && requestedText.search(SCRIPT_CUE) !== -1) {
       const reference = requestedStyle ? styleFor(model, requestedStyle) : undefined
       const parts = parseTurn(model, requestedText, requestedLanguage, reference, settings)
       return this.#compose(model, parts, false, source)
@@ -738,6 +752,9 @@ class Studio extends EventEmitter {
         // Workers and their children must keep the signed app resources read-only.
         PYTHONDONTWRITEBYTECODE: '1',
         HF_HUB_DISABLE_TELEMETRY: '1',
+      }
+      if (request.engine === 'kokoro' && !env.MAESTRO_KOKORO_SEED && this.kokoroSeed && fs.existsSync(this.kokoroSeed)) {
+        env.MAESTRO_KOKORO_SEED = this.kokoroSeed
       }
       if (path.isAbsolute(this.uv)) {
         env.MAESTRO_UV = this.uv

@@ -78,6 +78,49 @@ test('rejects voice jobs for incompatible engines on Intel before setting up a r
   assert.deepEqual(requests, [])
 })
 
+test('lists built-in Kokoro voices on an empty library and returns their speech through the MCP queue', async (t) => {
+  const { studio, requests } = fixture(t, (command, request) => {
+    if (command === 'prepare') return `console.log('{"type":"result","prepared":true}')`
+    const audioPath = path.join(request.workDir, 'preview.wav')
+    return [
+      `require('node:fs').writeFileSync(${JSON.stringify(audioPath)}, Buffer.from(${JSON.stringify(wav().toString('base64'))}, 'base64'))`,
+      `console.log(${JSON.stringify(JSON.stringify({ type: 'result', audioPath }))})`,
+    ].join('\n')
+  }, { platform: 'darwin', arch: 'x64' })
+
+  const voices = studio.listMcpVoices()
+  assert.deepEqual(voices.map(({ id }) => id), [
+    'kokoro-af_sarah', 'kokoro-af_heart', 'kokoro-am_michael',
+    'kokoro-am_adam', 'kokoro-bf_emma', 'kokoro-bm_george',
+  ])
+  assert.deepEqual(voices[0], {
+    id: 'kokoro-af_sarah', name: 'Kokoro Sarah', engine: 'kokoro',
+    use: 'commercial', languages: ['English'], styles: [], effects: [],
+  })
+
+  const prepare = studio.startPreparation({ engine: 'kokoro' })
+  assert.equal(requests[0].request.engine, 'kokoro')
+  assert.equal((await waitForJob(studio, prepare.id)).state, 'succeeded')
+
+  const modelId = 'kokoro-bf_emma'
+  const source = { source: 'mcp' }
+  assert.throws(() => studio.startSynthesis({ modelId, text: 'Bonsoir', language: 'French' }, source), /language supported/)
+  const narration = { speed: 1.15, pauseMs: 180 }
+  const job = studio.startSynthesis({ modelId, text: 'Work [review] is ready.', narration }, source)
+  const { command, request } = requests[1]
+  assert.equal(command, 'synthesize')
+  assert.equal(request.engine, 'kokoro')
+  assert.equal(request.language, 'English')
+  assert.deepEqual(request.model, { voice: 'bf_emma' })
+  assert.equal(request.text, 'Work [review] is ready.')
+  assert.deepEqual(request.narration, narration)
+
+  assert.equal((await waitForJob(studio, job.id)).state, 'succeeded')
+  assert.equal(studio.getMcpSpeech(job.id).state, 'succeeded')
+  assert.equal(readWavDuration(fs.readFileSync(studio.getMcpSpeech(job.id).audioPath)), 1000)
+  assert.deepEqual(studio.getState().models, [])
+})
+
 test('validates catalog purpose and saves a PCM take with measured duration', (t) => {
   const { studio } = fixture(t, () => '')
   assert.throws(() => studio.createProject({ name: 'Private', use: 'commercial', engine: 'f5' }), /personal use/)

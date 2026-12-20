@@ -14,6 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from intel_runtime import is_intel_mac
+from kokoro_assets import stage_assets
 from runtime import assets_complete, env_key, hf_snapshot, launch, progress, roots, safe_speaker, source_for
 from speech import write_script
 
@@ -625,7 +626,36 @@ def prepare_assets(request):
     progress("Model files are ready", 1.0)
 
 
+def kokoro_execute(action, request):
+    cache, work = roots(request)
+    progress("Checking Kokoro 82M files")
+    model, voices = stage_assets(cache / "weights", seed=os.environ.get("MAESTRO_KOKORO_SEED"))
+    if action == "prepare":
+        progress("Kokoro 82M is ready", 1.0)
+        return {"prepared": True}
+    if action != "synthesize":
+        raise ValueError("Kokoro supports preparation and synthesis.")
+
+    from kokoro_onnx import Kokoro
+
+    narration = dict(request.get("narration") or {})
+    speed = narration.pop("speed", 1.0)
+    voice = request["model"]["voice"]
+    language = "en-gb" if voice.startswith("b") else "en-us"
+    progress("Loading Kokoro 82M")
+    synthesizer = Kokoro(str(model), str(voices))
+
+    def render(text):
+        return synthesizer.create(text, voice=voice, speed=speed, lang=language)
+
+    audio = write_script(work, request["text"], render, narration=narration, data_dir=request["dataDir"])
+    progress("Audio ready", 1.0)
+    return {"audioPath": audio}
+
+
 def execute(action, request):
+    if request["engine"] == "kokoro":
+        return kokoro_execute(action, request)
     use_cache(request)
     if action == "prepare":
         prepare_assets(request)

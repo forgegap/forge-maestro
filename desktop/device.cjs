@@ -47,7 +47,7 @@ function engineSupportIssue(engine, runtime) {
   if (engine === 'csm' && (runtime.platform !== 'darwin' || runtime.arch !== 'arm64')) {
     return 'Sesame CSM requires an Apple Silicon Mac.'
   }
-  if (isIntelMac(runtime) && engine !== 'qwen') return 'Choose Qwen3-TTS to train or generate speech on an Intel Mac.'
+  if (isIntelMac(runtime) && engine !== 'qwen' && engine !== 'kokoro') return 'Choose Qwen3-TTS to train or generate speech on an Intel Mac.'
   if (!supportedPlatforms.has(runtime.platform)) return 'Local voice models require macOS, Windows or Linux.'
   return null
 }
