@@ -26,17 +26,17 @@ The first model setup needs an internet connection to download its runtime and m
 
 ## Record and train a voice
 
-1. Create a voice project. Choose a model for personal or commercial use, then run the device check and select **Prepare model** in **Training**.
-2. In **Record**, choose **Quick clone**, **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). Read guided prompts or import audio with exact transcripts. Source files can be up to 32 MB and clips up to 45 seconds (30 for F5-TTS).
+1. Create a voice project. VoxCPM2 is recommended on compatible hardware. Run the device check and prepare your chosen model in **Training**.
+2. In **Record**, choose **Quick clone**, **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). Read guided prompts or import audio with exact transcripts. Source files can be up to 32 MB and clips up to 45 seconds (30 for VoxCPM2 and F5-TTS).
 3. Optionally prepare Kokoro 82M in setup or recording to hear pronunciation examples generated and cached on first play. **Long reads** covers connected speech and **Expressions** covers vocal reactions. **Listening test** takes are excluded from training.
-4. Review recordings using **Check saved takes** and, on supported devices, **Check background sounds**. Choose epochs in **Training**, then audition the trained voice in **Voice library**. [Voice quality guide](docs/voice-quality.md)
+4. Review recordings using **Check saved takes** and, on supported devices, **Check background sounds**. For VoxCPM2, choose reference cloning or LoRA fine-tuning in **Training**. For other engines, choose epochs. Audition your voice in **Voice library**. [Voice quality guide](docs/voice-quality.md)
 
 Train only on your own voice or recordings you have permission to use.
 
 ## Generate audio
 
 - Use **Home** for a quick voice note, **Voice library** for a full script or **Dialogue** to assign different voices to speaker turns. Scripts support up to 20,000 characters.
-- Open **Narration settings** to set the speed, adjust energy or add a minimum pause between sentences. Energy adjusts pitch and presence. GPT-SoVITS, F5-TTS and Sesame also support saved reference deliveries.
+- Open **Narration settings** to set the speed, adjust energy or add a minimum pause between sentences. Energy adjusts pitch and presence. VoxCPM2 accepts emotion and delivery instructions in natural language. VoxCPM2, GPT-SoVITS, F5-TTS and Sesame support saved reference deliveries.
 - Use `[pause]` for a break within a script. To use `[laughs]`, import a laugh WAV in the voice’s profile first.
 - For Qwen, choose the script’s language under **Language**. For an unusual name or word, try a phonetic spelling or include it in your training recordings.
 - Export as WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The first export in a format other than WAV can download a local converter.
@@ -51,16 +51,19 @@ In ForgeMaestro, open **Integrations** and enable local MCP. Select **Install** 
 
 For Codex and Grok Build, start a new session after installing. You can also select **Copy setup** to configure an entry manually or choose **Other MCP clients** for a generic local stdio configuration.
 
-Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a built-in Kokoro 82M voice or a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Use `cancel_speech` with the same job ID to cancel a generation started through MCP. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries and narration settings. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
+Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a built-in Kokoro 82M voice or a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Use `cancel_speech` with the same job ID to cancel a generation started through MCP. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries, narration settings and VoxCPM2 instructions. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
 
 ## Models
 
 | Model | Upstream weight license | ForgeMaestro support |
 | --- | --- | --- |
+| **VoxCPM2 2B** | [Apache 2.0](https://huggingface.co/openbmb/VoxCPM2) | Reference cloning, emotion instructions and LoRA fine-tuning on CUDA. |
 | Qwen3-TTS 0.6B Base | [Apache 2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) | Apple Silicon MPS, NVIDIA CUDA when available or CPU fallback for training. Multilingual synthesis. |
 | GPT-SoVITS v2Pro | [MIT-tagged weights](https://huggingface.co/lj1995/GPT-SoVITS/tree/8f8857563c040d542de108a2c18b0425abd6c9c5) | English synthesis with a 3–10 second playback reference. |
 | F5-TTS v1 Base | [CC BY-NC 4.0](https://huggingface.co/SWivid/F5-TTS/tree/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base) | Personal projects only. English synthesis with reference delivery. |
 | Sesame CSM-1B | [Apache 2.0 base weights](https://huggingface.co/sesame/csm-1b) | English synthesis. Apple Silicon only, using MLX. |
+
+VoxCPM2 is a demanding model. OpenBMB recommends at least 16 GB of unified memory on Apple Silicon or 8 GB of NVIDIA VRAM for inference. Windows and Linux CPU inference is slower and benefits from 32 GB of RAM. LoRA fine-tuning requires CUDA. Maestro recommends 24 GB of VRAM and 64 GB of system memory for training. [Upstream deployment and fine-tuning guide](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide)
 
 The Intel Mac build uses Qwen on the CPU. It supports the basic **Check saved takes** tool for recording quality. Check the [runner notes](runners/README.md) for current verification and the licenses of companion files, including Sesame’s separately licensed text and audio tokenizers. Before using a voice commercially or redistributing model files, check the upstream terms and confirm you have the rights to the source recordings.
 

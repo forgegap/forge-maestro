@@ -30,10 +30,10 @@ Keep the held-out prompts T001–T036 and any matching human reference takes out
 
 Listen blind against the speaker's own read for identity, natural expression, rhythm, pronunciation, missing words and audible joins. Measure the voiced F0 10th–90th percentile span in semitones when comparing pitch variation. Retain the stronger checkpoint.
 
-## Expressive model research
+## Expressive voice generation
 
 GPT-SoVITS, F5-TTS and Sesame support recorded delivery references. Maestro's Qwen3-TTS 0.6B playback disables natural-language emotion instructions. [Qwen generation implementation](https://github.com/QwenLM/Qwen3-TTS/blob/main/qwen_tts/inference/qwen3_tts_model.py)
 
-VoxCPM2 is a candidate engine with instruction-controlled cloning, Apache 2.0 weights, recommended 16 GB Apple Silicon inference memory and estimated 20 GB CUDA VRAM for LoRA training. [Deployment guide](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide), [fine-tuning guide](https://voxcpm.readthedocs.io/en/latest/finetuning/finetune.html)
+VoxCPM2 supports reference cloning and natural-language emotion instructions. Record a clean 5–10 second reference and try an instruction such as "Excited product announcement, lively pitch, clear emphasis and an upbeat pace." Use the Professional plan for LoRA fine-tuning. OpenBMB recommends 16 GB Apple Silicon memory or 8 GB NVIDIA VRAM for inference and estimates 20 GB CUDA VRAM for LoRA training. [Deployment guide](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide), [fine-tuning guide](https://voxcpm.readthedocs.io/en/latest/finetuning/finetune.html)
 
-A standalone synthetic-voice probe on a 128 GB M5 Max measured 11.50 GiB peak process memory at 8-bit and 12.28 GiB at 4-bit. All four samples matched the script through on-device speech recognition. Excited readings had higher median pitch and faster pacing, with a narrower pitch span. Fine-tuning, subjective listening and adapted-model inference on 16 GB devices remain unverified.
+Earlier research using an 8-bit and 4-bit local VoxCPM2 runtime on a 128 GB M5 Max measured 11.50 GiB peak process memory at 8-bit and 12.28 GiB at 4-bit. All four samples matched the script through on-device speech recognition. Excited readings had higher median pitch and faster pacing, with a narrower pitch span. The quantized probe is separate from Maestro’s current Torch runner. Fine-tuning, subjective listening and adapted-model inference on 16 GB devices require hardware validation.
