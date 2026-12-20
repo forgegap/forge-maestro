@@ -1,10 +1,11 @@
 import { CircleAlert, Monitor, RefreshCw } from 'lucide-react'
 import { useId } from 'react'
-import type { Engine } from '../contracts'
+import type { Engine, TrainingMode } from '../contracts'
 import './device.css'
 
 export type DeviceReadinessReport = {
   engine: Engine
+  trainingMode?: TrainingMode
   checkedAt: string
   ready: boolean
   device: {
@@ -59,11 +60,13 @@ function computeName(device: DeviceReadinessReport['device']): string {
 
 export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Props) {
   const id = useId()
+  const action = report?.trainingMode === 'clone' ? 'cloning' : report?.trainingMode === 'finetune' ? 'fine-tuning' : 'training'
+  const ready = report?.trainingMode === 'clone' ? 'Ready to clone' : report?.trainingMode === 'finetune' ? 'Ready to fine-tune' : 'Ready to train'
   const status = checking ? 'Checking this device…'
     : error ? 'Device check unavailable'
-      : !report ? 'Check this device before training'
-        : !report.ready ? 'Action needed before training'
-          : report.issues.length ? 'Ready with recommendations' : 'Ready to train'
+      : !report ? 'Check this device first'
+        : !report.ready ? `Action needed before ${action}`
+          : report.issues.length ? 'Ready with recommendations' : ready
   const tone = error || report?.ready === false ? 'blocked' : report?.ready ? 'ready' : 'pending'
 
   return (

@@ -4,6 +4,7 @@ import { AudioLines, Check, ChevronDown, Volume2 } from 'lucide-react'
 import { engines } from '../catalog'
 import { MAX_SCRIPT_CHARS, type DialogueTurn, type Model, type NarrationSettings } from '../contracts'
 import { NarrationControls } from '../voice/NarrationControls'
+import { EmotionInstructions } from '../voice/EmotionInstructions'
 import { getScriptCueIssues } from '../voice/ScriptCues'
 import { VoiceLanguageField } from '../voice/VoiceLanguageField'
 import './home-voice-note.css'
@@ -35,6 +36,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
   const [note, setNote] = useState(loadDraft)
   const [language, setLanguage] = useState<{ modelId: string; value: string }>()
   const [narration, setNarration] = useState<NarrationSettings>()
+  const [instruction, setInstruction] = useState<{ modelId: string; text: string }>()
   const [posting, setPosting] = useState(false)
   const [error, setError] = useState('')
   const selected = models.find(model => model.id === selectedModelId) ?? models[0]
@@ -59,6 +61,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
         modelId: selected.id,
         text: note.trim(),
         ...(narration ? { narration } : {}),
+        ...(selected.engine === 'voxcpm2' && instruction?.modelId === selected.id && instruction.text.trim() ? { instruction: instruction.text.trim() } : {}),
         ...(selected.engine === 'qwen' && language?.modelId === selected.id ? { language: language.value } : {}),
       })
     } catch (cause) {
@@ -80,6 +83,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
         <h2 id={noteId + '-heading'}><label htmlFor={noteId}>Voice note</label></h2>
         <VoicePicker models={models} selected={selected} busy={posting || busy} onSelect={id => {
           setError('')
+          setInstruction(undefined)
           onSelectVoice(id)
         }} />
       </div>
@@ -100,6 +104,8 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
       />
       {cues.length > 0 && <p id={noteId + '-cue-error'} className="error" role="status">[{cues[0].tag}] {cues[0].issue}</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
+        onChange={text => setInstruction({ modelId: selected.id, text })} disabled={posting || busy || disabled} />}
       <NarrationControls value={narration} onChange={setNarration} disabled={posting || busy || disabled} />
       <div className="home-note-footer">
         {selected.engine === 'qwen' && <div className="home-note-language">

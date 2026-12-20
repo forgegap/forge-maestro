@@ -196,3 +196,27 @@ test('MCP shares the Studio queue and returns only audio from jobs started by MC
   assert.throws(() => reopened.getMcpSpeech(manual.id), /could not be found/)
   await reopened.close()
 })
+
+test('forwards VoxCPM2 emotion instructions through authenticated MCP generation', async (t) => {
+  const userData = scratch()
+  const calls = []
+  const studio = {
+    startSynthesis(input, options) {
+      calls.push({ input, options })
+      return { id: 'instruction-job', state: 'queued' }
+    },
+  }
+  const bridge = new McpBridge({ userData, studio })
+  t.after(async () => {
+    await bridge.close()
+    fs.rmSync(userData, { recursive: true, force: true })
+  })
+  await bridge.setEnabled(true)
+  const request = requestFor(bridge)
+  const instruction = 'Read with bright, enthusiastic energy.'
+  assert.deepEqual(await result(request, 'generate_speech', {
+    voiceId: 'voice-one', text: 'Introducing Maestro.', instruction,
+  }), { jobId: 'instruction-job', state: 'queued' })
+  assert.equal(calls[0].input.instruction, instruction)
+  assert.equal(calls[0].options.source, 'mcp')
+})

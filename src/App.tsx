@@ -5,9 +5,9 @@ import {
   Monitor, Moon, Plug, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
 import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react'
-import { availableEngines, engines, isIntelMac } from './catalog'
+import { availableEngines, defaultEngine, engines, isIntelMac } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
-import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, Use, VoiceLabel } from './contracts'
+import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, TrainingMode, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
 import { IntegrationsPage } from './integrations/IntegrationsPage'
 import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
@@ -22,6 +22,7 @@ import { AuditionScenarios } from './voice/AuditionScenarios'
 import { DialogueEditor } from './voice/DialogueEditor'
 import { GenerationActivity, generationStatusText } from './voice/GenerationActivity'
 import { NarrationControls } from './voice/NarrationControls'
+import { EmotionInstructions } from './voice/EmotionInstructions'
 import { VoiceLanguageField } from './voice/VoiceLanguageField'
 import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
@@ -85,7 +86,7 @@ function Empty({ icon, title, description, action }: { icon: ReactNode; title: s
   </div>
 }
 
-function useReadiness(engine: Engine | undefined, enabled: boolean, preparationFinishedAt?: string) {
+function useReadiness(engine: Engine | undefined, enabled: boolean, preparationFinishedAt?: string, trainingMode: TrainingMode = 'clone') {
   const [report, setReport] = useState<DeviceReadinessReport | null>(null)
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
@@ -97,7 +98,7 @@ function useReadiness(engine: Engine | undefined, enabled: boolean, preparationF
     setChecking(true)
     setError('')
     try {
-      const next = await window.maestro.getDeviceReadiness({ engine })
+      const next = await window.maestro.getDeviceReadiness({ engine, ...(engine === 'voxcpm2' ? { trainingMode } : {}) })
       if (id === requestId.current) setReport(next)
     } catch (cause) {
       if (id === requestId.current) {
@@ -115,9 +116,9 @@ function useReadiness(engine: Engine | undefined, enabled: boolean, preparationF
     setChecking(false)
     if (enabled) void recheck()
     return () => { requestId.current++ }
-  }, [engine, enabled, preparationFinishedAt])
+  }, [engine, enabled, preparationFinishedAt, trainingMode])
 
-  const currentReport = report?.engine === engine ? report : null
+  const currentReport = report && report.engine === engine && (engine !== 'voxcpm2' || report.trainingMode === trainingMode) ? report : null
   return { report: currentReport, error, checking: checking || (enabled && !currentReport && !error), onRecheck: () => void recheck() }
 }
 
@@ -158,7 +159,7 @@ function ModelPreparation({ engine, jobs, device, runtime, run }: {
       <div><h2>Prepare model files</h2><p>Download the model and runtime now. You can keep recording while they download.</p></div>
     </div>
     {device.report?.ready && !device.report.limits.cachedAssets && <p className="muted">
-      {estimateModelChoice(engine, runtime, device.report).setup} for setup. Your connection speed can change this.
+      {engine === 'voxcpm2' ? 'Download time depends on your connection.' : `${estimateModelChoice(engine, runtime, device.report).setup} for setup. Your connection speed can change this.`}
     </p>}
     {latest?.state === 'failed' && <p className="error" role="alert">{latest.error}</p>}
     <button className="button button-secondary" type="button" disabled={
@@ -177,7 +178,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
 }) {
   const [step, setStep] = useState(0)
   const [use, setUse] = useState<Use>('personal')
-  const [engine, setEngine] = useState<Engine>('qwen')
+  const [engine, setEngine] = useState<Engine>(() => defaultEngine(runtime))
   const [name, setName] = useState('')
   const [labels, setLabels] = useState<VoiceLabel[]>([])
   const [busy, setBusy] = useState(false)
@@ -186,7 +187,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
   const device = useReadiness(engine, step === 2, preparation?.finishedAt)
 
   function pickUse(next: Use) {
-    if (!availableEngines(next).includes(engine)) setEngine('qwen')
+    if (!availableEngines(next).includes(engine)) setEngine(defaultEngine(runtime))
     setUse(next)
     setStep(1)
   }
@@ -219,7 +220,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
           <div className="eyebrow muted">Step {step + 1} of 4</div>
           {step === 0 && <>
             <div className="title-line"><h1 tabIndex={-1}>How will you use<br />your voice?</h1><StudioInfo topic="usage" /></div>
-            <p className="setup-copy">Choose a use so ForgeMaestro can show you the right model licenses.</p>
+            <p className="setup-copy">We’ll show models licensed for your use.</p>
             <div className="usage-options">
               {([
                 ['personal', UserRound, 'Personal use', 'Private projects, experiments and narration.'],
@@ -241,7 +242,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
           </>}
           {step === 2 && <>
             <div className="title-line"><h1 tabIndex={-1}>Check your device</h1><StudioInfo topic="readiness" /></div>
-            <p className="setup-copy">See what this device needs to train {engines[engine].name}.</p>
+            <p className="setup-copy">Check the requirements for {engines[engine].name}.</p>
             <div className="job-list">
               <DeviceReadinessPanel {...device} />
               <ModelPreparation engine={engine} jobs={jobs} device={device} runtime={runtime} run={run} />
@@ -251,7 +252,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
           </>}
           {step === 3 && <>
             <div className="title-line"><h1 tabIndex={-1}>Name your voice</h1><StudioInfo topic="setup" /></div>
-            <p className="setup-copy">This is how the project will appear in your studio and voice library.</p>
+            <p className="setup-copy">Name your project in the voice library.</p>
             <form className="card naming-form" onSubmit={submit}>
               <VoiceProfileFields name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={busy} />
               <div className="naming-meta"><span className="pill">{engines[engine].name} {engines[engine].variant}</span><span className="pill">{use === 'personal' ? 'Personal use' : 'Commercial use'}</span></div>
@@ -353,6 +354,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
   const [style, setStyle] = useState('')
   const [language, setLanguage] = useState('english')
   const [narration, setNarration] = useState<NarrationSettings>()
+  const [instruction, setInstruction] = useState<{ modelId: string; text: string }>()
   const [scriptError, setScriptError] = useState('')
   const scriptInput = useRef<HTMLInputElement>(null)
   const scriptTextarea = useRef<HTMLTextAreaElement>(null)
@@ -364,8 +366,9 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
 
   async function speak(script: string, outputLanguage = language) {
     await run(() => window.maestro.startSynthesis({
-      modelId: selected.id, text: script, language: outputLanguage, ...(style ? { style } : {}),
+      modelId: selected.id, text: script, language: selected.engine === 'voxcpm2' ? 'auto' : outputLanguage, ...(style ? { style } : {}),
       ...(narration ? { narration } : {}),
+      ...(selected.engine === 'voxcpm2' && instruction?.modelId === selected.id && instruction.text.trim() ? { instruction: instruction.text.trim() } : {}),
     }))
   }
 
@@ -401,6 +404,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
           setSelected(model)
           setStyle('')
           setLanguage('english')
+          setInstruction(undefined)
         }}>
         <span className="section-icon"><AudioLines size={22} /></span>
         <span><strong>{model.name}</strong><span>{engines[model.engine].name} · {dateLabel(model.createdAt)}</span>
@@ -410,7 +414,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
     </section>
     <div className="voice-workbench">
     <section className="card player">
-      <div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}</p></div></div>
+      <div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}{selected.trainingMode && ` · ${selected.trainingMode === 'clone' ? 'Reference clone' : 'Fine-tuned'}`}</p></div></div>
       <AuditionScenarios onSelect={sample => { void speak(sample, 'english') }} disabled={busy} />
       <div className="script-toolbar">
         <div className="title-line"><label htmlFor="synthesis-text">Script</label><StudioInfo topic="production" /></div>
@@ -437,6 +441,8 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
           {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
         </SelectField>
       </label>}
+      {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
+        onChange={text => setInstruction({ modelId: selected.id, text })} disabled={busy} />}
       <NarrationControls value={narration} onChange={setNarration} disabled={busy} hasReference={styles.length > 0} />
       <div className="player-actions">
         <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
@@ -491,6 +497,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [epochs, setEpochs] = useState<number>()
+  const [trainingMode, setTrainingMode] = useState<TrainingMode>('clone')
   const [dark, setDark] = useState(() => localStorage.getItem('maestro-theme') === 'dark')
   const [sidebarWidth, resizeSidebar] = useSidebarWidth()
   const onError = useRef((cause: unknown) => setError(message(cause))).current
@@ -519,6 +526,7 @@ export default function App() {
     setSelectedId(id)
     localStorage.setItem('maestro-project', id)
     setEpochs(undefined)
+    setTrainingMode('clone')
     setRecordingEntry('training')
     setError('')
   }
@@ -536,7 +544,7 @@ export default function App() {
 
   const project = state?.projects.find(entry => entry.id === selectedId) ?? state?.projects[0]
   const preparation = state?.jobs.find(job => job.kind === 'preparation' && job.engine === project?.engine)
-  const device = useReadiness(project?.engine, page === 'train' && Boolean(project), preparation?.finishedAt)
+  const device = useReadiness(project?.engine, page === 'train' && Boolean(project), preparation?.finishedAt, trainingMode)
 
   if (!state) return <main className="boot"><Logo /><p role={error ? 'alert' : 'status'}>{error || 'Opening your studio…'}</p></main>
   if (page === 'setup') return <Setup runtime={state.runtime} jobs={state.jobs} run={run}
@@ -566,7 +574,11 @@ export default function App() {
   const backgroundPreparation = state.jobs.find(job => job.kind === 'preparation' && isActive(job))
   const engine = project ? engines[project.engine] : undefined
   const minimumClips = engine?.recording.minimumClips ?? 1
-  const missingReference = project?.engine === 'gpt-sovits' && !samples.some(clip => clip.durationMs >= 3000 && clip.durationMs <= 10000)
+  const isVoxCPM2 = project?.engine === 'voxcpm2'
+  const cloning = isVoxCPM2 && trainingMode === 'clone'
+  const missingReference = (project?.engine === 'gpt-sovits' && !samples.some(clip => clip.durationMs >= 3000 && clip.durationMs <= 10000))
+    || (isVoxCPM2 && !samples.some(clip => clip.durationMs >= 1000))
+  const missingReferenceText = isVoxCPM2 ? 'Add a reference take of at least 1 second' : 'Add a 3 to 10 second take'
 
   function selectVoice(id: string) {
     setModelId(id)
@@ -588,7 +600,9 @@ export default function App() {
     if (!project || !engine || busy || trainingExists || device.checking || device.report?.ready !== true) return
     setBusy(true)
     await run(async () => {
-      await window.maestro.startTraining({ projectId: project.id, epochs: epochs ?? engine.epochs })
+      await window.maestro.startTraining({ projectId: project.id, epochs: cloning ? 1 : epochs ?? engine.epochs,
+        ...(isVoxCPM2 ? { trainingMode } : {}),
+      })
       go('train')
     })
     setBusy(false)
@@ -636,9 +650,9 @@ export default function App() {
             <div className="hero-content">
               <span className="pill"><Radio size={14} /> {project.use === 'personal' ? 'Personal voice' : 'Commercial voice'}</span>
               <h1>{project.name}</h1>
-              <p>Record your voice, train a checkpoint and hear it read your own text.</p>
+              <p>{isVoxCPM2 ? 'Record your voice, clone or fine-tune it and direct how it speaks.' : 'Record your voice, train a checkpoint and hear it read your own text.'}</p>
               <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {samples.length ? 'Continue recording' : 'Start recording'}</button>
-                <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button>
+                <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> {isVoxCPM2 ? 'Create voice' : 'Train model'}</button>
                 {(level === 'quality' || professional) && <button className="button button-ghost" onClick={() => go('record', 'long')}>Continue long reads <ArrowRight size={16} /></button>}
                 {projectModels.length > 0 && <button className="button button-ghost" onClick={() => go('record', 'evaluation')}>Record a listening test</button>}
               </div>
@@ -654,18 +668,30 @@ export default function App() {
         {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry} jobs={state.jobs}
           canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} />}
         {page === 'train' && project && engine && <>
-          <div className="page-title"><h1>Training</h1><p>Build a reusable voice checkpoint for {project.name}.</p></div>
+          <div className="page-title"><h1>Training</h1><p>{isVoxCPM2 ? `Clone or fine-tune ${project.name}.` : `Build a reusable voice checkpoint for ${project.name}.`}</p></div>
+          {isVoxCPM2 && <section className="card train-card">
+            <label className="sample-label">Voice creation method
+              <SelectField value={trainingMode} disabled={busy || trainingExists} onChange={event => {
+                setTrainingMode(event.target.value === 'finetune' ? 'finetune' : 'clone')
+                setEpochs(undefined)
+              }}>
+                <option value="clone">Reference clone (default)</option>
+                <option value="finetune">Fine-tune (LoRA)</option>
+              </SelectField>
+            </label>
+            <p className="muted">{cloning ? 'Clone from a clean 3 to 10 second recording. Use at least 16 GB memory (32 GB recommended). Apple Silicon and CPU playback can be slow. NVIDIA CUDA is preferred.' : 'Fine-tuning uses your full training set. CUDA requires at least 20 GB VRAM and 32 GB system RAM (24 GB VRAM and 64 GB RAM recommended). Experimental Apple Silicon fine-tuning requires 64 GB unified memory.'}</p>
+          </section>}
           <DeviceReadinessPanel {...device} />
           <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} runtime={state.runtime} run={run} />
           <section className="card train-card">
             <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{samples.length} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
-            <p className="muted">Training prepares any missing model files. Your recordings and checkpoint stay on this device.</p>
-            {samples.length < minimumClips || missingReference ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {samples.length < minimumClips ? minimumClips > 1 ? 'Add at least two training clips' : 'Add a training clip' : 'Add a 3 to 10 second take'}</button> :
+            <p className="muted">{cloning ? 'Save a reusable reference voice. No training passes are required.' : 'Training prepares any missing model files. Your recordings and checkpoint stay on this device.'}</p>
+            {samples.length < minimumClips || missingReference ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {samples.length < minimumClips ? minimumClips > 1 ? 'Add at least two training clips' : 'Add a training clip' : missingReferenceText}</button> :
               <>
-                <TrainingOptions engine={project.engine} name={engine.name} defaultEpochs={engine.epochs}
+                {!cloning && <TrainingOptions engine={project.engine} name={engine.name} defaultEpochs={engine.epochs}
                   workload={{ epochs: epochs ?? engine.epochs, clips: samples.length, audioMs: recordedMs }}
-                  runtime={state.runtime} report={device.report} history={state.jobs} onChange={setEpochs} disabled={busy || trainingExists} />
-                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : 'Train model'}</button>
+                  runtime={state.runtime} report={device.report} history={isVoxCPM2 ? state.jobs.filter(job => job.trainingMode !== 'clone') : state.jobs} onChange={setEpochs} disabled={busy || trainingExists} />}
+                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (!cloning && epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : cloning ? 'Clone voice' : isVoxCPM2 ? 'Fine-tune voice' : 'Train model'}</button>
               </>}
           </section>
           <section className="card train-card" aria-label="Expressions">
@@ -676,8 +702,8 @@ export default function App() {
             <button className="button button-secondary" onClick={() => go('record', 'expression')}><Mic size={17} /> Record expressions</button>
           </section>
           <section className="job-list" aria-label="Training runs">
-            {jobs.map(job => <JobCard key={job.id} job={job} label={`Training · ${dateLabel(job.createdAt)}`}
-              history={state.jobs} runtime={state.runtime}
+            {jobs.map(job => <JobCard key={job.id} job={job} label={`${job.trainingMode === 'clone' ? 'Reference clone' : job.trainingMode === 'finetune' ? 'Fine-tuning' : 'Training'} · ${dateLabel(job.createdAt)}`}
+              history={job.engine === 'voxcpm2' ? state.jobs.filter(entry => entry.kind !== 'training' || entry.trainingMode === job.trainingMode) : state.jobs} runtime={state.runtime}
               cancel={() => void run(() => window.maestro.cancelJob({ jobId: job.id }))}
               openVoice={job.modelId ? () => openVoice(job.modelId!) : undefined} />)}
           </section>

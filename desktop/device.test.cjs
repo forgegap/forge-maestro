@@ -69,3 +69,38 @@ test('probes the storage volume and detects a prepared runtime without assuming 
   assert.equal(report.limits.cachedRuntime, true)
   assert.equal(report.limits.cachedWeights, false)
 })
+
+test('VoxCPM2 reference cloning and fine-tuning have mode-specific hardware guidance', () => {
+  const assets = { cachedRuntime: true, cachedWeights: true }
+  const ready = { ...mac, freeDiskBytes: 64 * GiB }
+  const clone = buildDeviceReadinessReport('voxcpm2', ready, assets)
+  assert.equal(clone.trainingMode, 'clone')
+  assert.equal(clone.ready, true)
+  assert.equal(clone.limits.recommendedMemoryBytes, 32 * GiB)
+  assert.ok(clone.issues.some(({ id }) => id === 'voxcpm2-hardware'))
+
+  const fineTune = buildDeviceReadinessReport('voxcpm2', ready, assets, 'finetune')
+  assert.equal(fineTune.trainingMode, 'finetune')
+  assert.equal(fineTune.ready, false)
+  assert.ok(fineTune.issues.some(({ id, severity }) => id === 'voxcpm2-mps-memory' && severity === 'blocker'))
+  const highMemoryMac = { ...ready, totalMemoryBytes: 64 * GiB }
+  const macFineTune = buildDeviceReadinessReport('voxcpm2', highMemoryMac, assets, 'finetune')
+  assert.equal(macFineTune.ready, true)
+  assert.equal(macFineTune.limits.minimumMemoryBytes, 64 * GiB)
+  assert.ok(macFineTune.issues.some(({ id }) => id === 'voxcpm2-mps'))
+
+  const nvidia = { ...ready, arch: 'x64', platform: 'win32', accelerator: 'nvidia-detected',
+    totalMemoryBytes: 64 * GiB, nvidia: { name: 'NVIDIA GPU', memoryBytes: 24 * GiB } }
+  assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, true)
+  nvidia.nvidia.memoryBytes = 20_000_000_000
+  assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, true)
+  nvidia.nvidia.memoryBytes = 16 * GiB
+  assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, false)
+  assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets).ready, true)
+  nvidia.nvidia.memoryBytes = 4 * GiB
+  assert.ok(buildDeviceReadinessReport('voxcpm2', nvidia, assets).issues.some(({ id }) => id === 'voxcpm2-inference-vram'))
+
+  const intel = { ...ready, arch: 'x64', accelerator: 'cpu' }
+  assert.equal(buildDeviceReadinessReport('voxcpm2', intel, assets).ready, false)
+  assert.throws(() => buildDeviceReadinessReport('voxcpm2', ready, assets, 'unknown'), /valid VoxCPM2/)
+})

@@ -18,6 +18,9 @@ const TOOL_ERRORS = new Set([
   'This MCP generation could not be found.',
   'This model could not be found.',
   'Choose a language supported by this voice. This release offers more synthesis languages with Qwen.',
+  'Choose a language supported by this voice.',
+  'Emotion instructions are only available for VoxCPM2.',
+  'Enter a valid emotion instruction of at most 500 characters.',
   'Set narration speed between 0.75× and 1.5×.',
   'Choose a valid narration energy level.',
   'Set sentence pauses between 0 and 1,000 milliseconds.',
@@ -146,7 +149,7 @@ async function startServer(file) {
         voices: z.array(z.object({
           id,
           name: z.string(),
-          engine: z.enum(['qwen', 'gpt-sovits', 'f5', 'csm', 'kokoro']),
+          engine: z.enum(['voxcpm2', 'qwen', 'gpt-sovits', 'f5', 'csm', 'kokoro']),
           use: z.enum(['personal', 'commercial']),
           languages: z.array(z.string()),
           styles: z.array(z.string()),
@@ -163,6 +166,8 @@ async function startServer(file) {
         text: tokenlessText.describe('The script to read. At most 20,000 characters.'),
         style: z.string().trim().min(1).max(120).regex(/^[^\0]*$/u).optional(),
         language: z.string().trim().min(1).max(20).regex(/^[^\0]*$/u).optional(),
+        instruction: z.string().trim().min(1).max(500).regex(/^[^\0]*$/u)
+          .describe('VoxCPM2 only. Describe the desired emotion, tone or delivery in plain language.').optional(),
         speed: z.number().min(0.75).max(1.5).optional(),
         energy: z.number().int().min(-2).max(2).optional(),
         pauseMs: z.number().int().min(0).max(1000).optional(),

@@ -5,7 +5,7 @@ const path = require('node:path')
 
 const HOST = '127.0.0.1'
 const MAX_BODY = 144 * 1024
-const GENERATION_FIELDS = ['voiceId', 'text', 'style', 'language', 'speed', 'energy', 'pauseMs']
+const GENERATION_FIELDS = ['voiceId', 'text', 'style', 'language', 'instruction', 'speed', 'energy', 'pauseMs']
 
 function writePrivateFile(file, data) {
   const temporary = `${file}.${randomUUID()}.tmp`
@@ -79,9 +79,9 @@ function toolResult(studio, message) {
     return { jobId, state }
   }
   if (method === 'generate_speech' && fields(params, GENERATION_FIELDS)) {
-    const { voiceId, text, style, language, speed, energy, pauseMs } = params
+    const { voiceId, text, style, language, instruction, speed, energy, pauseMs } = params
     const job = studio.startSynthesis({
-      modelId: voiceId, text, style, language, narration: { speed, energy, pauseMs },
+      modelId: voiceId, text, style, language, instruction, narration: { speed, energy, pauseMs },
     }, { source: 'mcp' })
     return { jobId: job.id, state: job.state }
   }

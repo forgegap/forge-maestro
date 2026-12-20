@@ -2,15 +2,17 @@ import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import type { RecordingLevel } from './recording/corpus'
 
 export const MAX_SCRIPT_CHARS = 20_000
+export const MAX_INSTRUCTION_CHARS = 500
 export type McpClient = 'codex' | 'claude-code' | 'claude-desktop' | 'grok-build' | 'other'
 export type McpStatus = { enabled: boolean }
 export type AudioFormat = 'wav' | 'mp3' | 'm4a' | 'flac' | 'ogg' | 'opus' | 'aiff' | 'webm' | 'aac'
 
 export type Use = 'personal' | 'commercial'
-export type Engine = 'qwen' | 'gpt-sovits' | 'f5' | 'csm'
+export type Engine = 'voxcpm2' | 'qwen' | 'gpt-sovits' | 'f5' | 'csm'
+export type TrainingMode = 'clone' | 'finetune'
 export type VoiceLabel = { label: string; value: string }
 export type NarrationSettings = { speed?: number; energy?: number; pauseMs?: number }
-export type DialogueTurn = { modelId: string; text: string; style?: string; language?: string; narration?: NarrationSettings }
+export type DialogueTurn = { modelId: string; text: string; style?: string; language?: string; narration?: NarrationSettings; instruction?: string }
 export type VoiceProfileInput = { modelId: string; name: string; labels: VoiceLabel[] }
 export type VoiceEffectInput = { modelId: string; effect: 'laughs' }
 export type Clip = { id: string; text: string; style: string; durationMs: number }
@@ -37,6 +39,7 @@ export type Job = {
   projectId?: string
   modelId?: string
   engine?: Engine | 'kokoro'
+  trainingMode?: TrainingMode
   kind: 'training' | 'synthesis' | 'preparation'
   dialogue?: true
   state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
@@ -55,7 +58,7 @@ export type Job = {
     files?: { done: number; total: number }
   }
 }
-export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string; styles: string[]; labels?: VoiceLabel[]; effects?: string[] }
+export type Model = { id: string; projectId: string; engine: Engine; name: string; createdAt: string; styles: string[]; labels?: VoiceLabel[]; effects?: string[]; trainingMode?: TrainingMode }
 export type Studio = {
   projects: Project[]
   jobs: Job[]
@@ -73,10 +76,10 @@ export interface Maestro {
   setRecordingLevel(input: { projectId: string; level: RecordingLevel }): Promise<Project>
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
   checkTakeSounds(input: { projectId: string; clipIds: string[] }): Promise<Record<string, { label: string; atMs: number }[]>>
-  getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
+  getDeviceReadiness(input: { engine: Engine; trainingMode?: TrainingMode }): Promise<DeviceReadinessReport>
   startPreparation(input: { engine: Engine | 'kokoro' }): Promise<Job>
   startRecordingExample(input: { text: string }): Promise<Job>
-  startTraining(input: { projectId: string; epochs: number }): Promise<Job>
+  startTraining(input: { projectId: string; epochs: number; trainingMode?: TrainingMode }): Promise<Job>
   cancelJob(input: { jobId: string }): Promise<unknown>
   startSynthesis(input: DialogueTurn): Promise<Job>
   startDialogue(input: { turns: DialogueTurn[] }): Promise<Job>

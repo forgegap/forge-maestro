@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, AudioLines, MessageSquareMore, Plus, Trash2, Volume2 } from 'lucide-react'
-import { MAX_SCRIPT_CHARS, type DialogueTurn } from '../contracts'
+import { MAX_INSTRUCTION_CHARS, MAX_SCRIPT_CHARS, type DialogueTurn } from '../contracts'
 import { StudioInfo } from '../ui/StudioInfo'
 import { getScriptCueIssues, ScriptCues, type ProfileVoice } from './ScriptCues'
 import { supportedVoiceLanguage, VoiceLanguageField } from './VoiceLanguageField'
 import { SelectField } from '../ui/SelectField'
 import { NarrationControls, readNarrationSettings } from './NarrationControls'
+import { EmotionInstructions } from './EmotionInstructions'
 import './voice.css'
 
 type DraftTurn = DialogueTurn & { id: string }
@@ -24,10 +25,11 @@ function readDraft(defaultModelId: string): DraftTurn[] {
     if (Array.isArray(source) && source.length && source.length <= maxTurns && source.every(
       item => item && typeof item.modelId === 'string' && typeof item.text === 'string',
     )) {
-      return source.map(({ modelId, text, style, language, narration }) => ({
+      return source.map(({ modelId, text, style, language, narration, instruction }) => ({
         ...makeTurn(modelId || defaultModelId), text: text.slice(0, MAX_SCRIPT_CHARS),
         ...(typeof style === 'string' ? { style } : {}),
         ...(typeof language === 'string' ? { language } : {}),
+        ...(typeof instruction === 'string' ? { instruction: instruction.slice(0, MAX_INSTRUCTION_CHARS) } : {}),
         narration: readNarrationSettings(narration),
       }))
     }
@@ -36,12 +38,13 @@ function readDraft(defaultModelId: string): DraftTurn[] {
 }
 
 function dialogueTurn(turn: DraftTurn, model: ProfileVoice): DialogueTurn {
-  const { modelId, text, style, language, narration } = turn
+  const { modelId, text, style, language, narration, instruction } = turn
   return {
     modelId, text: text.trim(),
     ...(narration ? { narration } : {}),
     ...(style && model.styles.includes(style) ? { style } : {}),
     ...(model.engine === 'qwen' && language ? { language: supportedVoiceLanguage(model, language) } : {}),
+    ...(model.engine === 'voxcpm2' && instruction?.trim() ? { instruction: instruction.trim() } : {}),
   }
 }
 
@@ -67,7 +70,7 @@ export function DialogueEditor({ models, selectedModelId, busy = false, onGenera
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(turns.map(({ modelId, text, style, language, narration }) => ({ modelId, text, style, language, narration }))))
+      localStorage.setItem(draftKey, JSON.stringify(turns.map(({ modelId, text, style, language, narration, instruction }) => ({ modelId, text, style, language, narration, instruction }))))
     } catch {}
   }, [turns])
 
@@ -191,7 +194,7 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
     <div className="voice-turn-settings">
       <label className="voice-field">
         <span><AudioLines size={14} aria-hidden="true" /> Voice</span>
-        <SelectField value={model?.id ?? ''} required onChange={event => onChange({ modelId: event.target.value, style: undefined, language: undefined })}>
+        <SelectField value={model?.id ?? ''} required onChange={event => onChange({ modelId: event.target.value, style: undefined, language: undefined, instruction: undefined })}>
           {!model && <option value="" disabled>Choose a voice</option>}
           {models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </SelectField>
@@ -220,6 +223,8 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
       />
     </label>
     <ScriptCues model={model} text={turn.text} textareaRef={text} onChange={value => onChange({ text: value })} />
+    {model?.engine === 'voxcpm2' && <EmotionInstructions value={turn.instruction}
+      onChange={instruction => onChange({ instruction })} disabled={busy} />}
     <NarrationControls value={turn.narration} onChange={narration => onChange({ narration })}
       disabled={busy || !model} hasReference={Boolean(model?.styles.length)} />
   </li>

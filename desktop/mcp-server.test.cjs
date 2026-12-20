@@ -60,8 +60,8 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
       switch (method) {
         case 'list_voices':
           return respondJson(reply, { result: { voices: [{
-            id: 'voice-1', name: 'Night read', engine: 'qwen', use: 'personal',
-            languages: ['English'], styles: ['soft'], effects: ['laughs'],
+            id: 'voice-1', name: 'Night read', engine: 'voxcpm2', use: 'personal',
+            languages: ['Auto', 'English'], styles: ['soft'], effects: ['laughs'],
             descriptor: { checkpoint: '/private/model' }, references: ['/private/reference'],
           }, {
             id: 'kokoro-af_sarah', name: 'Sarah', engine: 'kokoro', use: 'commercial',
@@ -90,14 +90,14 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
 
     const voices = await client.callTool({ name: 'list_voices' })
     assert.deepEqual(voices.structuredContent, { voices: [{
-      id: 'voice-1', name: 'Night read', engine: 'qwen', use: 'personal',
-      languages: ['English'], styles: ['soft'], effects: ['laughs'],
+      id: 'voice-1', name: 'Night read', engine: 'voxcpm2', use: 'personal',
+      languages: ['Auto', 'English'], styles: ['soft'], effects: ['laughs'],
     }, {
       id: 'kokoro-af_sarah', name: 'Sarah', engine: 'kokoro', use: 'commercial',
       languages: ['English'], styles: [], effects: [],
     }] })
     assert.deepEqual(JSON.parse(voices.content[0].text), voices.structuredContent)
-    const args = { voiceId: 'voice-1', text: 'Hello, from ForgeMaestro.', style: 'soft', language: 'English', speed: 0.9, energy: 1, pauseMs: 200 }
+    const args = { voiceId: 'voice-1', text: 'Hello, from ForgeMaestro.', style: 'soft', language: 'Auto', instruction: 'Warm and calm', speed: 0.9, energy: 1, pauseMs: 200 }
     const started = await client.callTool({ name: 'generate_speech', arguments: args })
     assert.deepEqual(started.structuredContent, { jobId: 'job-1', state: 'queued' })
     const completed = await client.callTool({ name: 'get_speech', arguments: { jobId: 'job-1' } })

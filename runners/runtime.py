@@ -28,6 +28,15 @@ QWEN_LANGUAGES = (
 
 
 PLANS = {
+    "voxcpm2": {
+        "source": ("OpenBMB", "VoxCPM", "19b6bf7590025418821a86dcb817504e0ad7e5df"),
+        "packages": [
+            "torch==2.8.0", "torchaudio==2.8.0", "transformers==4.57.1",
+            "datasets==3.6.0", "librosa==0.11.0", "soundfile==0.13.1",
+            "einops", "pydantic", "tqdm", "huggingface-hub", "safetensors",
+            "sentencepiece", "argbind", "tensorboardX", "matplotlib", "PyYAML",
+        ],
+    },
     "kokoro": {"packages": ["kokoro-onnx==0.6.1", "soundfile==0.13.1"]},
     "qwen": {
         "source": ("shisaq", "qwen3-tts-console", "8ff0d62ab6fd3be3228c6f389b447316db3073c8"),
@@ -77,6 +86,35 @@ def validate_directories(request: dict) -> None:
         request[name] = str(Path(request[name]).resolve())
 
 
+def validate_voxcpm_model(model, storage):
+    def local_file(value, directory=False):
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            raise ValueError("The VoxCPM2 voice has an invalid local path.")
+        path = Path(value).resolve()
+        if path == storage or not path.is_relative_to(storage) or not (path.is_dir() if directory else path.is_file()):
+            raise ValueError("The VoxCPM2 voice has a missing file or a path outside its storage.")
+        return path
+
+    mode = model.get("trainingMode")
+    if mode not in ("clone", "finetune"):
+        raise ValueError("Choose a valid VoxCPM2 voice.")
+    references = model.get("references")
+    if not isinstance(references, dict) or not references:
+        raise ValueError("Choose a VoxCPM2 voice with saved references.")
+    for reference in references.values():
+        if not isinstance(reference, dict) or not isinstance(reference.get("text"), str):
+            raise ValueError("The VoxCPM2 voice has an invalid reference recording.")
+        local_file(reference.get("path"))
+    if mode == "finetune":
+        adapter = local_file(model.get("adapter"), directory=True)
+        for name in ("lora_weights.safetensors", "lora_config.json"):
+            file = local_file(str(adapter / name))
+            if file.parent != adapter or not file.stat().st_size:
+                raise ValueError("The VoxCPM2 voice has an invalid adapter file.")
+    elif "adapter" in model:
+        raise ValueError("A reference-only VoxCPM2 voice has no adapter.")
+
+
 def validate(request: Any, action: str) -> dict:
     if not isinstance(request, dict) or not isinstance(request.get("engine"), str) or request["engine"] not in PLANS:
         raise ValueError("Select a supported model.")
@@ -86,8 +124,11 @@ def validate(request: Any, action: str) -> dict:
             raise ValueError("Kokoro presets are ready-made voices and do not support training.")
         if not isinstance(request.get("speakerName"), str) or not request["speakerName"].strip():
             raise ValueError("Enter a speaker name.")
+        mode = request.get("trainingMode", "clone" if request["engine"] == "voxcpm2" else "finetune")
+        if mode not in ("clone", "finetune") or (mode == "clone" and request["engine"] != "voxcpm2"):
+            raise ValueError("Choose a supported training mode.")
         epochs = request.get("epochs")
-        if not isinstance(epochs, int) or isinstance(epochs, bool) or not 1 <= epochs <= 100:
+        if mode == "finetune" and (not isinstance(epochs, int) or isinstance(epochs, bool) or not 1 <= epochs <= 100):
             raise ValueError("Choose between 1 and 100 training epochs.")
         if not isinstance(request.get("clips"), list) or not request["clips"]:
             raise ValueError("Record at least one clip before training.")
@@ -109,14 +150,25 @@ def validate(request: Any, action: str) -> dict:
             voice = request["model"].get("voice")
             if not isinstance(voice, str) or voice not in PRESET_VOICES:
                 raise ValueError("Choose a supported Kokoro voice.")
+        if request["engine"] == "voxcpm2":
+            validate_voxcpm_model(request["model"], Path(request["dataDir"]).parent)
         narration_settings(request.get("narration", {}))
         style = request.get("style")
         if style is not None and (not isinstance(style, str) or len(style) > 120 or "\0" in style):
             raise ValueError("Choose a valid reference style.")
+        instruction = request.get("instruction")
+        if instruction is not None and (
+            request["engine"] != "voxcpm2" or not isinstance(instruction, str)
+            or len(instruction) > 500 or "\0" in instruction
+        ):
+            raise ValueError("Enter a valid VoxCPM2 delivery instruction (up to 500 characters).")
         language = request.get("language", "English")
         if request["engine"] == "qwen":
             if language not in QWEN_LANGUAGES:
                 raise ValueError("Choose a supported Qwen synthesis language.")
+        elif request["engine"] == "voxcpm2":
+            if language not in ("Auto", "English"):
+                raise ValueError("VoxCPM2 automatically detects the synthesis language.")
         elif language != "English":
             raise ValueError("Select English for this voice provider.")
     return request
@@ -185,7 +237,9 @@ def runtime_for(request: dict) -> Path:
         if not uv:
             raise RuntimeError("Install uv or reopen ForgeMaestro with its bundled runtime enabled.")
         return qwen_runtime_for(cache, uv, launch, progress)
-    env = cache / "python312-v1"
+    # VoxCPM's upstream training guide recommends Python 3.10 or 3.11.
+    python_version = "3.11" if engine == "voxcpm2" else "3.12"
+    env = cache / ("python311-v1" if engine == "voxcpm2" else "python312-v1")
     python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     marker = env / ".maestro-ready"
     if python.is_file() and marker.is_file():
@@ -194,8 +248,17 @@ def runtime_for(request: dict) -> Path:
     if not uv:
         raise RuntimeError("Install uv or reopen ForgeMaestro with its bundled runtime enabled.")
     progress("Preparing the local Python runtime")
-    launch([uv, "venv", "--allow-existing", "--python", "3.12", str(env)], env={"UV_CACHE_DIR": str(cache / "uv-cache")})
+    launch([uv, "venv", "--allow-existing", "--python", python_version, str(env)], env={"UV_CACHE_DIR": str(cache / "uv-cache")})
     packages = list(PLANS[engine]["packages"])
+    if engine == "voxcpm2" and sys.platform in ("win32", "linux"):
+        # Official CUDA wheels retain a CPU fallback on machines without an NVIDIA GPU.
+        # Install them separately so other packages resolve against PyPI, as usual.
+        launch(
+            [uv, "pip", "install", "--python", str(python), "--index-url",
+             "https://download.pytorch.org/whl/cu128", *packages[:2]],
+            env={"UV_CACHE_DIR": str(cache / "uv-cache")},
+        )
+        packages = packages[2:]
     if PLANS[engine].get("editable"):
         packages += ["-e", str(source) + ("[cli]" if engine == "csm" else "")]
     launch(

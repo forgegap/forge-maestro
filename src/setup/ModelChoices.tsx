@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal } from 'lucide-react'
-import { availableEngines, engines, isIntelMac, isSupported } from '../catalog'
+import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { availableEngines, defaultEngine, engines, isIntelMac, isSupported } from '../catalog'
 import type { Engine, Studio, Use } from '../contracts'
 import type { DeviceReadinessReport } from '../device/DeviceReadiness'
 import './model-choices.css'
@@ -9,6 +9,14 @@ type Runtime = Studio['runtime']
 type DeviceReports = Partial<Record<Engine, DeviceReadinessReport | null>>
 
 const choices = {
+  voxcpm2: {
+    title: 'Expressive voice cloning',
+    reason: 'Clone voices with text-directed emotion. 32 GB RAM recommended (16 GB minimum). LoRA needs 20 GB NVIDIA VRAM or 64 GB Apple Silicon memory (experimental).',
+    icon: Sparkles,
+    setup: 'Time varies',
+    weights: 'Time varies',
+    cpu: 'Time varies',
+  },
   qwen: {
     title: 'Great for everyday use',
     reason: 'Train a voice that can read new text without a reference recording.',
@@ -63,6 +71,11 @@ export function estimateModelChoice(engine: Engine, runtime: Runtime, report: De
   if (report?.ready === false) {
     return { setup: 'Check device first', duration: 'After device check', basis: 'A setup requirement needs attention.' }
   }
+  if (engine === 'voxcpm2') return {
+    setup: report?.limits.cachedAssets ? 'Files cached' : 'Time varies',
+    duration: 'Time varies',
+    basis: 'VoxCPM2 depends heavily on hardware and recording length',
+  }
   if (isIntelMac(runtime)) {
     return {
       setup: report?.limits.cachedAssets ? 'Files cached' : 'Time varies',
@@ -106,9 +119,13 @@ export function ModelChoices({ use, runtime, onSelect }: {
     return () => { active = false }
   }, [use, runtime.arch, runtime.platform])
 
+  const voxReport = reports.voxcpm2
+  const lowMemory = voxReport !== undefined && voxReport !== null && voxReport.device.totalMemoryBytes < 16 * 1024 ** 3
+  const recommended = defaultEngine(runtime) === 'voxcpm2' && voxReport?.ready !== false && !lowMemory ? 'voxcpm2' : 'qwen'
+
   return (
     <div className="setup-model-choices">
-      <ul className="setup-model-list" aria-label="Model choices" aria-describedby={`${group}-timing`}>
+      <ul className="setup-model-list" aria-label="Model choices">
         {availableEngines(use).map(engine => {
           const choice = choices[engine]
           const model = engines[engine]
@@ -117,16 +134,18 @@ export function ModelChoices({ use, runtime, onSelect }: {
           const times = estimateModelChoice(engine, runtime, report)
           const id = `${group}-${engine}`
           const Icon = choice.icon
-          const availabilityId = !supported || engine === 'qwen' ? ` ${id}-badge` : ''
+          const showEstimate = supported && engine !== 'voxcpm2'
+          const needsMemory = engine === 'voxcpm2' && lowMemory
+          const availabilityId = !supported || engine === recommended || report?.ready === false || needsMemory ? ` ${id}-badge` : ''
           return (
             <li key={engine}>
               <button
                 type="button"
                 className="setup-model-card"
-                data-recommended={engine === 'qwen' && supported}
+                data-recommended={engine === recommended && supported}
                 disabled={!supported}
                 aria-labelledby={`${id}-title ${id}-model`}
-                aria-describedby={`${id}-reason${availabilityId}${supported ? ` ${id}-estimates` : ''}`}
+                aria-describedby={`${id}-reason${availabilityId}${showEstimate ? ` ${id}-estimates` : ''}`}
                 onClick={() => onSelect(engine)}
               >
                 <span className="setup-model-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
@@ -134,17 +153,15 @@ export function ModelChoices({ use, runtime, onSelect }: {
                   <span className="setup-model-title-row">
                     <strong className="setup-model-title" id={`${id}-title`}>{choice.title}</strong>
                     {availabilityId && <span className="setup-model-badge" id={`${id}-badge`}>
-                      {supported ? 'Recommended' : engine === 'csm' ? 'Apple Silicon only' : 'Unavailable on Intel Mac'}
+                      {!supported ? (engine === 'csm' ? 'Apple Silicon only' : 'Unavailable on this device') : report?.ready === false ? 'Check device' : needsMemory ? 'Low memory' : 'Recommended'}
                     </span>}
                   </span>
                   <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>
                   <span className="setup-model-meta" id={`${id}-model`}>
                     {model.name} {model.variant} <span aria-hidden="true">·</span> {model.license}
                   </span>
-                  {supported && <span className="setup-model-estimates" id={`${id}-estimates`}>
-                    <span><span className="setup-model-term">Setup</span> <strong>{times.setup}</strong></span>
+                  {showEstimate && <span className="setup-model-estimates" id={`${id}-estimates`}>
                     <span><span className="setup-model-term">First test voice</span> <strong>{times.duration}</strong></span>
-                    <span className="setup-model-basis">{report === undefined ? 'Checking this device…' : times.basis}</span>
                   </span>}
                 </span>
                 {supported && <ArrowRight className="setup-model-arrow" size={17} aria-hidden="true" />}
@@ -153,9 +170,6 @@ export function ModelChoices({ use, runtime, onSelect }: {
           )
         })}
       </ul>
-      <p className="setup-model-note" id={`${group}-timing`}>
-        Setup includes downloads. First test estimates cover training and playback for a short recording set after setup and recording.
-      </p>
     </div>
   )
 }
