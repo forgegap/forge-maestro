@@ -11,7 +11,7 @@ type DeviceReports = Partial<Record<Engine, DeviceReadinessReport | null>>
 const choices = {
   voxcpm2: {
     title: 'Expressive voice cloning',
-    reason: 'Clone voices and direct emotion with text. Use 16 GB RAM or more for cloning. Fine-tuning needs a powerful NVIDIA GPU with around 20 GB VRAM.',
+    reason: 'Clone voices and direct emotion with text. 16 GB RAM minimum, 32 GB recommended. Fine-tuning needs about 20 GB NVIDIA VRAM.',
     icon: Sparkles,
     setup: 'Time varies',
     weights: 'Time varies',

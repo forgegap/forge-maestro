@@ -17,7 +17,7 @@ const MiB = 1024 ** 2
 const engines = new Map([
   ['voxcpm2', {
     // VoxCPM2 is a 2B model. Estimates include room for Torch and downloads.
-    memory: [16, 16], work: [0.5, 4], runtime: [2, 6], weights: [5, 8],
+    memory: [16, 32], work: [0.5, 4], runtime: [2, 6], weights: [5, 8],
     label: 'VoxCPM2', revision: '7936080b41163874f38610f46f438e2c0757f9fd',
     files: ['config.json', 'model.safetensors', 'audiovae.pth', 'special_tokens_map.json',
       'tokenizer_config.json', 'tokenizer.json', 'tokenization_voxcpm2.py'],
@@ -151,9 +151,7 @@ function limitsFor(engine, device, assets, trainingMode) {
   const installationHeadroom = !cachedRuntime && device.platform !== 'darwin' ? 5 : 0
   const weights = cachedWeights ? noAdditionalSpace : settings.weights
   const finetuning = trainingMode === 'finetune'
-  const memory = engine === 'voxcpm2'
-    ? finetuning ? [32, 64] : device.accelerator === 'apple-gpu' ? settings.memory : [16, 32]
-    : settings.memory
+  const memory = finetuning ? [32, 64] : settings.memory
   const work = finetuning ? [5, 20] : settings.work
   return {
     minimumMemoryBytes: memory[0] * GiB,
@@ -200,7 +198,10 @@ function buildDeviceReadinessReport(engine, device, assets, mode) {
       add('voxcpm2-vram', 'recommendation', 'Allow at least 24 GiB of VRAM for VoxCPM2 fine-tuning. The training runtime verifies CUDA and memory before starting.')
     }
   } else if (trainingMode === 'clone') {
-    add('voxcpm2-hardware', 'recommendation', 'VoxCPM2 is a demanding model. 16 GiB of unified memory is recommended on Apple Silicon, with CUDA preferred on other computers. CPU inference can be slow.')
+    if (Number.isFinite(device.nvidia?.memoryBytes) && device.nvidia.memoryBytes < 8 * GiB) {
+      add('voxcpm2-inference-vram', 'recommendation', 'This NVIDIA GPU has less than 8 GiB VRAM. VoxCPM2 will use the slower CPU runtime.')
+    }
+    add('voxcpm2-hardware', 'recommendation', 'VoxCPM2 is demanding. Allow at least 16 GiB of memory, ideally 32 GiB. Apple Silicon and CPU playback can be slow. NVIDIA CUDA with at least 8 GiB VRAM is preferred.')
   } else if (engine === 'f5' || (engine !== 'csm' && device.accelerator === 'cpu')) {
     add('cpu', 'recommendation', 'CPU training can take longer. Start with a short recording session.')
   } else if (device.accelerator === 'nvidia-detected') {

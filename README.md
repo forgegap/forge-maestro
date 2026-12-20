@@ -63,7 +63,7 @@ Keep ForgeMaestro open while generating. The client can call `list_voices` to ch
 | F5-TTS v1 Base | [CC BY-NC 4.0](https://huggingface.co/SWivid/F5-TTS/tree/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base) | Personal projects only. English synthesis with reference delivery. |
 | Sesame CSM-1B | [Apache 2.0 base weights](https://huggingface.co/sesame/csm-1b) | English synthesis. Apple Silicon only, using MLX. |
 
-VoxCPM2 is a demanding model. OpenBMB recommends at least 16 GB of unified memory on Apple Silicon or 8 GB of NVIDIA VRAM for inference. Windows and Linux CPU inference is slower and benefits from 32 GB of RAM. LoRA fine-tuning requires CUDA. Maestro recommends 24 GB of VRAM and 64 GB of system memory for training. [Upstream deployment and fine-tuning guide](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide)
+VoxCPM2 is a demanding model. OpenBMB recommends at least 16 GB of unified memory on Apple Silicon or 8 GB of NVIDIA VRAM for inference. Maestro recommends 32 GB of memory for playback headroom. Apple Silicon and CPU inference can be slow. LoRA fine-tuning requires CUDA. Maestro recommends 24 GB of VRAM and 64 GB of system memory for training. [Upstream deployment and fine-tuning guide](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide)
 
 The Intel Mac build uses Qwen on the CPU. It supports the basic **Check saved takes** tool for recording quality. Check the [runner notes](runners/README.md) for current verification and the licenses of companion files, including Sesame’s separately licensed text and audio tokenizers. Before using a voice commercially or redistributing model files, check the upstream terms and confirm you have the rights to the source recordings.
 

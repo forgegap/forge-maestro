@@ -176,6 +176,8 @@ class VoxCPM2Test(unittest.TestCase):
         self.assertEqual(playback_device(SimpleNamespace(cuda=cuda)), "cuda:1")
         with patch.dict("os.environ", {"CUDA_VISIBLE_DEVICES": "0,3"}):
             self.assertEqual(training_device_env(SimpleNamespace(cuda=cuda)), {"CUDA_VISIBLE_DEVICES": "3"})
+        cuda.get_device_properties = lambda index: SimpleNamespace(total_memory=4 * 1024**3)
+        self.assertEqual(playback_device(SimpleNamespace(cuda=cuda, backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: False)))), "cpu")
 
 
 if __name__ == "__main__":

@@ -679,7 +679,7 @@ export default function App() {
                 <option value="finetune">Fine-tune (LoRA)</option>
               </SelectField>
             </label>
-            <p className="muted">{cloning ? 'Clone from a clean recording, ideally 3 to 10 seconds. Use at least 16 GB memory. On Windows and Linux, 32 GB RAM and a CUDA GPU are recommended. CPU playback may be slow.' : 'Fine-tuning uses your full training set. Use an NVIDIA CUDA GPU with at least 20 GB VRAM and 32 GB system RAM. We recommend 24 GB VRAM and 64 GB RAM.'}</p>
+            <p className="muted">{cloning ? 'Clone from a clean 3 to 10 second recording. Use at least 16 GB memory (32 GB recommended). Apple Silicon and CPU playback can be slow. NVIDIA CUDA is preferred.' : 'Fine-tuning uses your full training set. Use an NVIDIA CUDA GPU with at least 20 GB VRAM and 32 GB system RAM. We recommend 24 GB VRAM and 64 GB RAM.'}</p>
           </section>}
           <DeviceReadinessPanel {...device} />
           <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} runtime={state.runtime} run={run} />

@@ -22,6 +22,7 @@ VOXCPM_FILES = [
 ]
 LORA_FILES = ("lora_weights.safetensors", "lora_config.json")
 MIN_CUDA_BYTES = 20 * 1024**3
+MIN_PLAYBACK_CUDA_BYTES = 8 * 1024**3
 REFERENCE_SECONDS = 10
 SAMPLE_RATE = 16_000
 
@@ -121,7 +122,9 @@ def largest_cuda_device(torch):
 
 def playback_device(torch):
     if torch.cuda.is_available():
-        return f"cuda:{largest_cuda_device(torch)}"
+        index = largest_cuda_device(torch)
+        if torch.cuda.get_device_properties(index).total_memory >= MIN_PLAYBACK_CUDA_BYTES:
+            return f"cuda:{index}"
     if torch.backends.mps.is_available():
         return "mps"
     return "cpu"

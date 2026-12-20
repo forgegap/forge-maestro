@@ -76,7 +76,7 @@ test('VoxCPM2 reference cloning runs on Apple Silicon while LoRA requires a CUDA
   const clone = buildDeviceReadinessReport('voxcpm2', ready, assets)
   assert.equal(clone.trainingMode, 'clone')
   assert.equal(clone.ready, true)
-  assert.equal(clone.limits.recommendedMemoryBytes, 16 * GiB)
+  assert.equal(clone.limits.recommendedMemoryBytes, 32 * GiB)
   assert.ok(clone.issues.some(({ id }) => id === 'voxcpm2-hardware'))
 
   const fineTune = buildDeviceReadinessReport('voxcpm2', ready, assets, 'finetune')
@@ -90,6 +90,8 @@ test('VoxCPM2 reference cloning runs on Apple Silicon while LoRA requires a CUDA
   nvidia.nvidia.memoryBytes = 16 * GiB
   assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets, 'finetune').ready, false)
   assert.equal(buildDeviceReadinessReport('voxcpm2', nvidia, assets).ready, true)
+  nvidia.nvidia.memoryBytes = 4 * GiB
+  assert.ok(buildDeviceReadinessReport('voxcpm2', nvidia, assets).issues.some(({ id }) => id === 'voxcpm2-inference-vram'))
 
   const intel = { ...ready, arch: 'x64', accelerator: 'cpu' }
   assert.equal(buildDeviceReadinessReport('voxcpm2', intel, assets).ready, false)
