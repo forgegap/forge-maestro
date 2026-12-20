@@ -66,6 +66,14 @@ function toolResult(studio, message) {
   const { method, params } = message
   if (method === 'list_voices' && fields(params, [])) return { voices: studio.listMcpVoices() }
   if (method === 'get_speech' && fields(params, ['jobId'])) return studio.getMcpSpeech(params.jobId)
+  if (method === 'cancel_speech' && fields(params, ['jobId'])) {
+    const { jobId, state } = studio.getMcpSpeech(params.jobId)
+    if (state === 'queued' || state === 'running') {
+      studio.cancelJob({ jobId })
+      return { jobId, state: 'cancelled' }
+    }
+    return { jobId, state }
+  }
   if (method === 'generate_speech' && fields(params, GENERATION_FIELDS)) {
     const { voiceId, text, style, language, speed, energy, pauseMs } = params
     const job = studio.startSynthesis({

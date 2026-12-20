@@ -147,6 +147,9 @@ test('MCP shares the Studio queue and returns only audio from jobs started by MC
   assert.ok(voices[0].languages.includes('French'))
 
   const manual = studio.startSynthesis({ modelId: 'voice-one', text: 'Manual preview' })
+  const refused = await request('cancel_speech', { jobId: manual.id })
+  assert.equal(refused.status, 400)
+  assert.equal((await refused.json()).error, 'This MCP generation could not be found.')
   const busy = await request('generate_speech', { voiceId: 'voice-one', text: 'Busy test' })
   assert.match((await busy.json()).error, /current job/)
   fs.writeFileSync(path.join(requests[0].request.workDir, 'complete'), '')
@@ -177,6 +180,10 @@ test('MCP shares the Studio queue and returns only audio from jobs started by MC
   assert.equal(finished.audioPath, studio.audioFile({ jobId: started.jobId }))
   assert.equal(finished.logs, undefined)
   assert.equal(fs.readFileSync(finished.audioPath).subarray(8, 12).toString(), 'WAVE')
+  assert.deepEqual(await result(request, 'cancel_speech', { jobId: started.jobId }), { jobId: started.jobId, state: 'succeeded' })
+  const pending = await result(request, 'generate_speech', { voiceId: 'voice-one', text: 'Cancel this preview.' })
+  assert.deepEqual(await result(request, 'cancel_speech', { jobId: pending.jobId }), { jobId: pending.jobId, state: 'cancelled' })
+  assert.equal((await result(request, 'get_speech', { jobId: pending.jobId })).state, 'cancelled')
   await bridge.close()
   await studio.close()
 

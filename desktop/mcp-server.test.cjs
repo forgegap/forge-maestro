@@ -63,11 +63,16 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
             id: 'voice-1', name: 'Night read', engine: 'qwen', use: 'personal',
             languages: ['English'], styles: ['soft'], effects: ['laughs'],
             descriptor: { checkpoint: '/private/model' }, references: ['/private/reference'],
+          }, {
+            id: 'kokoro-af_sarah', name: 'Sarah', engine: 'kokoro', use: 'commercial',
+            languages: ['English'], styles: [], effects: [],
           }], admin: '/private/studio' } })
         case 'generate_speech':
           return respondJson(reply, { result: { jobId: 'job-1', state: 'queued', logs: ['/private/log'] } })
         case 'get_speech':
           return respondJson(reply, { result: { jobId: 'job-1', state: 'succeeded', stage: 'Complete', progress: 1, audioPath: generatedWave, format: 'wav' } })
+        case 'cancel_speech':
+          return respondJson(reply, { result: { jobId: 'job-2', state: 'cancelled' } })
         default:
           assert.fail('Unexpected tool method ' + method)
       }
@@ -75,7 +80,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     const client = await connect(t, fixture.endpointFile, mode)
     assert.equal(client.getServerVersion().name, 'ForgeMaestro')
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(x => x.name), ['list_voices', 'generate_speech', 'get_speech'])
+    assert.deepEqual(tools.map(x => x.name), ['list_voices', 'generate_speech', 'get_speech', 'cancel_speech'])
     assert.equal(fixture.calls.length, 0)
 
     const closed = await client.callTool({ name: 'list_voices' })
@@ -87,6 +92,9 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     assert.deepEqual(voices.structuredContent, { voices: [{
       id: 'voice-1', name: 'Night read', engine: 'qwen', use: 'personal',
       languages: ['English'], styles: ['soft'], effects: ['laughs'],
+    }, {
+      id: 'kokoro-af_sarah', name: 'Sarah', engine: 'kokoro', use: 'commercial',
+      languages: ['English'], styles: [], effects: [],
     }] })
     assert.deepEqual(JSON.parse(voices.content[0].text), voices.structuredContent)
     const args = { voiceId: 'voice-1', text: 'Hello, from ForgeMaestro.', style: 'soft', language: 'English', speed: 0.9, energy: 1, pauseMs: 200 }
@@ -96,10 +104,13 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     assert.deepEqual(completed.structuredContent, {
       jobId: 'job-1', state: 'succeeded', stage: 'Complete', progress: 1, audioPath: generatedWave, format: 'wav',
     })
+    const cancelled = await client.callTool({ name: 'cancel_speech', arguments: { jobId: 'job-2' } })
+    assert.deepEqual(cancelled.structuredContent, { jobId: 'job-2', state: 'cancelled' })
     assert.deepEqual(fixture.calls, [
       { method: 'list_voices', params: {} },
       { method: 'generate_speech', params: args },
       { method: 'get_speech', params: { jobId: 'job-1' } },
+      { method: 'cancel_speech', params: { jobId: 'job-2' } },
     ])
   })
 }

@@ -128,13 +128,13 @@ async function startServer(file) {
   const tools = [
     {
       name: 'list_voices',
-      description: 'List trained voices in ForgeMaestro. Use a returned voice ID to generate speech.',
+      description: 'List ready-to-use and trained voices in ForgeMaestro. Use a returned voice ID to generate speech.',
       inputSchema: z.strictObject({}),
       response: z.object({
         voices: z.array(z.object({
           id,
           name: z.string(),
-          engine: z.enum(['qwen', 'gpt-sovits', 'f5', 'csm']),
+          engine: z.enum(['qwen', 'gpt-sovits', 'f5', 'csm', 'kokoro']),
           use: z.enum(['personal', 'commercial']),
           languages: z.array(z.string()),
           styles: z.array(z.string()),
@@ -164,6 +164,13 @@ async function startServer(file) {
       inputSchema: z.strictObject({ jobId: id.describe('A job ID from generate_speech.') }),
       response: status,
       annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    {
+      name: 'cancel_speech',
+      description: 'Cancel a local speech generation started through ForgeMaestro MCP. A finished job keeps its recorded status.',
+      inputSchema: z.strictObject({ jobId: id.describe('A job ID from generate_speech.') }),
+      response: z.object(job),
+      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
   ]
 

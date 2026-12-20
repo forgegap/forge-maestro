@@ -34,7 +34,7 @@ const transport = new StdioClientTransport({
 try {
   await client.connect(transport, { timeout: 15000 })
   const { tools } = await client.listTools()
-  assert.deepEqual(tools.map(({ name }) => name), ['list_voices', 'generate_speech', 'get_speech'])
+  assert.deepEqual(tools.map(({ name }) => name), ['list_voices', 'generate_speech', 'get_speech', 'cancel_speech'])
   const closed = await client.callTool({ name: 'list_voices' })
   assert.equal(closed.isError, true)
   assert.equal(closed.content[0].text, 'Open ForgeMaestro and enable MCP in Integrations.')
