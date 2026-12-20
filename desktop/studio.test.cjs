@@ -459,7 +459,7 @@ test('creates VoxCPM2 clones and LoRA voices, and carries instructions through d
   assert.equal(cloneRequest.trainingMode, 'clone')
   assert.equal(cloneRequest.epochs, 1)
   assert.deepEqual(cloneRequest.clips.map(({ id }) => id), ['N001'])
-  assert.equal(studio.modelDirectory({ modelId: cloned.modelId }), cloneRequest.workDir)
+  assert.equal(studio.modelDirectory({ modelId: cloned.modelId }), fs.realpathSync(cloneRequest.workDir))
   const voice = studio.getState().models.find(({ id }) => id === cloned.modelId)
   assert.equal(voice.trainingMode, 'clone')
   assert.equal(voice.descriptor, undefined)
