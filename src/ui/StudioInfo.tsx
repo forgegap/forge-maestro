@@ -18,9 +18,9 @@ const topics = {
     label: 'choosing a model',
     title: 'Choosing a model',
     icon: AudioLines,
-    summary: 'Models differ in how they learn your voice and how you guide its delivery. Qwen3-TTS trains a named voice. GPT-SoVITS and F5-TTS can use a reference take to guide a reading.',
+    summary: 'VoxCPM2 clones voices with text-controlled delivery. Qwen3-TTS trains a named voice. GPT-SoVITS and F5-TTS use reference takes.',
     detailLabel: 'Where you can train',
-    detail: 'Check the hardware listed for each model. Sesame CSM trains through MLX on Apple Silicon. Use Prepare model to get the files before training.',
+    detail: 'VoxCPM2 needs a powerful computer. Clone with at least 16 GB memory or fine-tune with an NVIDIA CUDA GPU with around 20 GB VRAM.',
   },
   setup: {
     label: 'voice projects',
@@ -100,7 +100,7 @@ const topics = {
     icon: Headphones,
     summary: 'Choose a sample to load its text into the script. Generate it to hear how your trained voice handles that kind of reading.',
     detailLabel: 'What to listen for',
-    detail: 'Check pacing, clarity and names. Try the same sample with another voice or saved delivery to compare.',
+    detail: 'Check pacing, clarity and names. Try the same sample with another voice, saved delivery or VoxCPM2 delivery instruction.',
   },
   integrations: {
     label: 'local MCP integrations',

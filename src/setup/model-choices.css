@@ -100,9 +100,7 @@
 }
 
 .setup-model-reason,
-.setup-model-meta,
-.setup-model-basis,
-.setup-model-note {
+.setup-model-meta {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.35;
@@ -132,14 +130,6 @@
 
 .setup-model-estimates strong {
   font-weight: 700;
-}
-
-.setup-model-basis {
-  flex: 1 0 100%;
-}
-
-.setup-model-note {
-  margin-top: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {

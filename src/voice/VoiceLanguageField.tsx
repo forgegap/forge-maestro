@@ -8,6 +8,7 @@ const qwenLanguages = [
 ]
 
 export function supportedVoiceLanguage(model?: Pick<Model, 'engine'>, language?: string) {
+  if (model?.engine === 'voxcpm2') return 'auto'
   if (model?.engine !== 'qwen') return 'english'
   return qwenLanguages.find(option => option.toLowerCase() === language)?.toLowerCase() ?? 'auto'
 }
@@ -18,7 +19,7 @@ export function VoiceLanguageField({ model, value, onChange, disabled }: {
   onChange: (language: string) => void
   disabled?: boolean
 }) {
-  const languages = model?.engine === 'qwen' ? qwenLanguages : ['English']
+  const languages = model?.engine === 'qwen' ? qwenLanguages : model?.engine === 'voxcpm2' ? ['Auto'] : ['English']
   return <label className="voice-field">
     Language
     <SelectField value={supportedVoiceLanguage(model, value)} disabled={disabled} onChange={event => onChange(event.target.value)}>
