@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('maestro', {
   checkTakeSounds: send('checkTakeSounds'),
   getDeviceReadiness: send('getDeviceReadiness'),
   startPreparation: send('startPreparation'),
+  startRecordingExample: send('startRecordingExample'),
   startTraining: send('startTraining'),
   cancelJob: send('cancelJob'),
   startSynthesis: send('startSynthesis'),

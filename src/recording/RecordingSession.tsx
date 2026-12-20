@@ -4,13 +4,14 @@ import {
   Headphones, Mic, Pause, Play, RotateCcw, SkipForward, Square,
 } from "lucide-react";
 import { engines } from "../catalog";
-import type { Project } from "../contracts";
+import type { Job, Project } from "../contracts";
+import { RecordingExamplePreparation, recordingExamplePreparation } from "../setup/RecordingExamplePreparation";
 import { AudioImports } from "./AudioImports";
 import { FinishSession, type ReviewClip } from "./FinishSession";
 import { useTakeReview } from "./take-review";
 import { RecordingProgress } from "./RecordingProgress";
 import { AUDIO_FILE_ACCEPT, importAudio, openMicrophone, SpeechCapture, type Take } from "./capture";
-import { expressionPrompts, longFormEvaluationPrompts, longFormPrompts, promptsForLevel,
+import { evaluationPassages, expressionPrompts, longPromptsForLevel, promptsForLevel, professionalPassages, professionalPrompts,
   recordingPrompts, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
 import "./recording.css";
 
@@ -38,7 +39,8 @@ type Clip = Project["clips"][number];
 const plans = [
   { id: "quick", name: "Quick clone", detail: "A short script for a first listen." },
   { id: "balanced", name: "Balanced", detail: "More sounds and ways of speaking." },
-  { id: "quality", name: "Best quality", detail: "Full script, with names of your own and longer reads." },
+  { id: "quality", name: "Quality", detail: "Full script, with names of your own and longer reads." },
+  { id: "professional", name: "Professional", detail: "30 min target, with promo delivery and extended reads." },
 ] as const;
 
 const deliveryNotes: Record<string, string> = {
@@ -69,11 +71,12 @@ function formatDuration(milliseconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function RecordingSession({ project, onDone, initialSection = "training", canIdentifyBackgroundSounds }: {
+export default function RecordingSession({ project, onDone, initialSection = "training", canIdentifyBackgroundSounds, jobs }: {
   project: Project;
   onDone: () => void;
   initialSection?: RecordingEntry;
   canIdentifyBackgroundSounds: boolean;
+  jobs: Job[];
 }) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
@@ -88,8 +91,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const [settingLevel, setSettingLevel] = useState(false);
   const plannedLines = promptsForLevel(level);
   const trainingQueue = extraLine && !plannedLines.some(line => line.id === extraLine.id) ? [...plannedLines, extraLine] : plannedLines;
+  const longReads = longPromptsForLevel(level);
   const queues = { training: trainingQueue, reference: referencePrompts, expression: expressionPrompts,
-    long: longFormPrompts, evaluation: longFormEvaluationPrompts };
+    long: level === "professional" ? longReads : [...longReads, ...professionalPassages.filter(line => clips[line.id])],
+    evaluation: evaluationPassages };
   const queuesRef = useRef(queues);
   const [section, setSection] = useState<Section>(initialSection);
   const [index, setIndex] = useState(() => Math.max(0, queues[initialSection].findIndex(prompt => !clips[prompt.id])));
@@ -101,6 +106,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const [error, setError] = useState("");
   const [recorded, setRecorded] = useState({ hasSpeech: false, seconds: 0 });
   const [playingClip, setPlayingClip] = useState<string | null>(null);
+  const [examplePending, setExamplePending] = useState(false);
+  const [exampleJobId, setExampleJobId] = useState<string | null>(null);
   const [customText, setCustomText] = useState<Record<string, string>>(
     () => Object.fromEntries(recordingPrompts.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
   );
@@ -113,6 +120,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const request = useRef(0);
   const playback = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
   const playbackRequest = useRef(0);
+  const pendingExample = useRef<{ jobId: string; token: number } | null>(null);
   const saving = useRef(false);
   const failedTake = useRef<{ take: Take; active: ActivePrompt; next: AfterSave } | null>(null);
   const mounted = useRef(false);
@@ -123,6 +131,9 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const prompt = queue[index];
   const text = (prompt.cue ? customText[prompt.id] : prompt.text) ?? "";
   const current = clips[prompt.id];
+  const exampleReady = recordingExamplePreparation(jobs)?.state === "succeeded";
+  const exampleJob = jobs.find(job => job.id === exampleJobId);
+  const examplePlaying = playingClip === "recording-example";
   const canAdvance = index < queue.length - 1;
   const script = section === "training" ? plannedLines : queue;
   const recordedCount = script.filter(item => clips[item.id]).length;
@@ -135,7 +146,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const passage = isPassage(section);
   const unit = passage ? "passage" : "line";
   const liveMs = section === "evaluation" ? 0 : Math.max(0, recorded.seconds * 1000 - (current?.durationMs ?? 0));
-  const longReadsSaved = longFormPrompts.filter(line => clips[line.id]).length;
+  const longReadsSaved = longReads.filter(line => clips[line.id]).length;
   const passageSamples = passage ? script.flatMap(line => clips[line.id] ? [clips[line.id]] : []) : [];
   const passageMs = passageSamples.reduce((total, clip) => total + clip.durationMs, 0);
   const passageStyles = new Set(passageSamples.map(clip => clip.style)).size;
@@ -149,6 +160,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       mounted.current = false;
       request.current++;
       playbackRequest.current++;
+      cancelExample();
       microphone.current?.close();
       microphone.current = null;
       playback.current?.audio.pause();
@@ -157,6 +169,20 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       buffer.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const pending = pendingExample.current;
+    if (!pending || pending.jobId !== exampleJob?.id) return;
+    if (exampleJob.state === "queued" || exampleJob.state === "running") return;
+    pendingExample.current = null;
+    setExampleJobId(null);
+    if (exampleJob.state === "succeeded") {
+      void playBytes("recording-example", pending.token, () => window.maestro.getAudio({ jobId: exampleJob.id }));
+    } else {
+      setExamplePending(false);
+      if (exampleJob.state === "failed") setError(exampleJob.error ?? "Could not create the example. Try again.");
+    }
+  }, [exampleJob]);
 
   useEffect(() => {
     if (view === "capture" && returningToCapture.current) {
@@ -175,8 +201,17 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom;
   }, [index, section, view]);
 
+  function cancelExample() {
+    const pending = pendingExample.current;
+    pendingExample.current = null;
+    if (pending) void window.maestro.cancelJob({ jobId: pending.jobId }).catch(() => {});
+  }
+
   function stopPlayback() {
     playbackRequest.current++;
+    cancelExample();
+    setExampleJobId(null);
+    setExamplePending(false);
     if (playback.current) {
       playback.current.audio.pause();
       URL.revokeObjectURL(playback.current.url);
@@ -197,6 +232,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   }
 
   function selectPrompt(nextSection: Section, nextIndex: number) {
+    stopPlayback();
     position.current = { section: nextSection, index: nextIndex };
     setSection(nextSection);
     setIndex(nextIndex);
@@ -222,7 +258,6 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   function move(delta: number) {
     failedTake.current = null;
     stopCapture();
-    stopPlayback();
     setNotice("");
     setError("");
     const active = position.current;
@@ -233,7 +268,6 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   function jump(nextSection: Section, requestedIndex?: number) {
     failedTake.current = null;
     stopCapture();
-    stopPlayback();
     setNotice("");
     setError("");
     const nextMissing = queuesRef.current[nextSection].findIndex((item) => !clipsRef.current[item.id]);
@@ -258,7 +292,9 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       await window.maestro.setRecordingLevel({ projectId: project.id, level: next });
       if (!mounted.current) return;
       const nextQueue = promptsForLevel(next);
-      queuesRef.current = { ...queuesRef.current, training: nextQueue };
+      const long = longPromptsForLevel(next);
+      queuesRef.current = { ...queuesRef.current, training: nextQueue,
+        long: next === "professional" ? long : [...long, ...professionalPassages.filter(line => clipsRef.current[line.id])] };
       setExtraLine(null);
       setLevel(next);
       selectPrompt("training", Math.max(0, nextQueue.findIndex(prompt => !clipsRef.current[prompt.id])));
@@ -403,8 +439,39 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     setNotice("");
     setError("");
     const token = ++playbackRequest.current;
+    await playBytes(clipId, token, () => window.maestro.getClip({ projectId: project.id, promptId: clipId }), atMs);
+  }
+
+  async function playExample() {
+    if (examplePending || examplePlaying) {
+      stopPlayback();
+      return;
+    }
+    if (phase !== "idle" || !text.trim()) return;
+    stopPlayback();
+    setNotice("");
+    setError("");
+    const token = ++playbackRequest.current;
+    setExamplePending(true);
     try {
-      const bytes = await window.maestro.getClip({ projectId: project.id, promptId: clipId });
+      const job = await window.maestro.startRecordingExample({ text });
+      if (!mounted.current || token !== playbackRequest.current) {
+        if (job.state === "queued" || job.state === "running") void window.maestro.cancelJob({ jobId: job.id }).catch(() => {});
+        return;
+      }
+      pendingExample.current = { jobId: job.id, token };
+      setExampleJobId(job.id);
+    } catch (cause) {
+      if (mounted.current && token === playbackRequest.current) {
+        stopPlayback();
+        setError(messageFor(cause));
+      }
+    }
+  }
+
+  async function playBytes(clipId: string, token: number, load: () => Promise<ArrayBuffer | Uint8Array>, atMs?: number) {
+    try {
+      const bytes = await load();
       if (!mounted.current || token !== playbackRequest.current) return;
       const file = new Uint8Array(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes);
       const url = URL.createObjectURL(new Blob([file], { type: "audio/wav" }));
@@ -415,7 +482,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
         if (playback.current?.audio === audio) stopPlayback();
       };
       await audio.play();
-      if (playback.current?.audio === audio) setPlayingClip(clipId);
+      if (playback.current?.audio === audio) {
+        setPlayingClip(clipId);
+        if (clipId === "recording-example") setExamplePending(false);
+      }
     } catch (cause) {
       if (mounted.current && token === playbackRequest.current) {
         stopPlayback();
@@ -481,9 +551,9 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   function openReviewLine(id: string) {
     const ref = referencePrompts.findIndex(line => line.id === id);
     const expression = expressionPrompts.findIndex(line => line.id === id);
-    const line = trainingPrompts.find(prompt => prompt.id === id);
-    const long = longFormPrompts.findIndex(prompt => prompt.id === id);
-    const evaluation = longFormEvaluationPrompts.findIndex(prompt => prompt.id === id);
+    const line = [...trainingPrompts, ...professionalPrompts].find(prompt => prompt.id === id);
+    const long = queuesRef.current.long.findIndex(prompt => prompt.id === id);
+    const evaluation = evaluationPassages.findIndex(prompt => prompt.id === id);
     if (id.startsWith("I-") && clipsRef.current[id]) {
       returnToCapture();
       setSource("import");
@@ -513,7 +583,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
   function reviewClips(): ReviewClip[] {
     const selectedPlan = new Set(plannedLines.map(line => line.id));
-    const training = trainingPrompts
+    const training = [...trainingPrompts, ...professionalPrompts]
       .filter(line => selectedPlan.has(line.id) || clips[line.id])
       .map(line => ({ id: line.id, text: clips[line.id]?.text || customText[line.id] || line.text || line.cue || "",
         style: line.style, section: "training" as const, durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
@@ -525,9 +595,9 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     }));
     const imports = samples.filter(clip => clip.id.startsWith("I-"))
       .map(clip => ({ ...clip, section: "import" as const, ...takeReview.get(clip.id) }));
-    const long = longFormPrompts.map(line => ({ ...line, section: "long" as const,
+    const long = queues.long.map(line => ({ ...line, section: "long" as const,
       durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
-    const evaluation = longFormEvaluationPrompts.map(line => ({ ...line, section: "evaluation" as const,
+    const evaluation = evaluationPassages.map(line => ({ ...line, section: "evaluation" as const,
       durationMs: clips[line.id]?.durationMs }));
     return [...training, ...long, ...references, ...expressions, ...evaluation, ...imports];
   }
@@ -547,10 +617,12 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   return (
     <section className="recording-session" aria-label="Recording studio">
       {view !== "capture" && <>
-        <FinishSession mode={view} clips={reviewClips()} totalLines={plannedLines.length} recordedLines={plannedCount}
-          savedMs={savedMs} scan={takeReview.scan} soundScan={takeReview.soundScan} playingClip={playingClip}
+        <FinishSession mode={view} clips={reviewClips()}
+          totalLines={plannedLines.length + (level === "professional" ? longReads.length : 0)}
+          recordedLines={plannedCount + (level === "professional" ? longReadsSaved : 0)}
+          savedMs={savedMs} targetMs={level === "professional" ? guide.targetMs[level] : undefined} scan={takeReview.scan} soundScan={takeReview.soundScan} playingClip={playingClip}
           onFinish={() => { stopPlayback(); onDone(); }} onReview={() => setView("review")}
-          onBack={showCapture} onLongReads={level === "quality" && longReadsSaved < longFormPrompts.length
+          onBack={showCapture} onLongReads={(level === "quality" || level === "professional") && longReadsSaved < longReads.length
             ? () => { returnToCapture(); setSource("record"); jump("long"); setView("capture"); }
             : undefined}
           onCheck={() => void takeReview.check()}
@@ -638,6 +710,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                   placeholder="Write the sentence you’ll read aloud"
                   disabled={disabled || phase === "listening"}
                   onChange={(event) => {
+                    stopPlayback();
                     const next = { ...customText, [prompt.id]: event.target.value };
                     customTextRef.current = next;
                     setCustomText(next);
@@ -646,6 +719,16 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
               </div>
             ) : passage ? <p className="rec-passage-text">{text}</p> : <h2>{text}</h2>}
             <p>{prompt.direction ?? deliveryNotes[prompt.style] ?? "Speak naturally and leave a short pause at the end."}</p>
+            {exampleReady ? <div className="rec-example">
+              <button type="button" className="button button-secondary" onClick={() => void playExample()}
+                disabled={disabled || phase !== "idle" || !text.trim() ||
+                  (!examplePending && !examplePlaying && jobs.some(job => job.state === "queued" || job.state === "running"))}>
+                {examplePending || examplePlaying ? <Square size={15} aria-hidden="true" /> : <Headphones size={16} aria-hidden="true" />}
+                {examplePending ? "Cancel example" : examplePlaying ? "Stop example" : "Hear example"}
+              </button>
+              <p className="muted">{examplePending ? <span role="status">{exampleJob?.stage ?? "Preparing example…"}</span>
+                : "Kokoro models pronunciation in US English. Keep your own accent and follow the delivery note."}</p>
+            </div> : <RecordingExamplePreparation jobs={jobs} compact disabled={disabled || phase !== "idle"} />}
           </div>
 
           <div className="rec-monitor">
@@ -729,7 +812,9 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
             ))}
           </div>
           {section === "expression" && <p className="rec-expression-note">Optional takes for exclamations and expressive delivery. Saved takes count as training audio.</p>}
-          {section === "long" && <p className="rec-expression-note">Build a baseline for sustained pacing, breaths and emphasis across connected thoughts.</p>}
+          {section === "long" && <p className="rec-expression-note">{level === "professional"
+            ? "Record in short sessions, taking breaks to keep your natural voice. Include promo delivery and everyday speech."
+            : "Build a baseline for sustained pacing, breaths and emphasis across connected thoughts."}</p>}
           {section === "evaluation" && <p className="rec-expression-note">Record your natural read. Then generate the same passage in Voice Library and compare. These recordings are kept out of training.</p>}
           <div className="rec-progress">
             <progress value={recordedCount} max={script.length} aria-label={`Recorded ${unit}s`} />

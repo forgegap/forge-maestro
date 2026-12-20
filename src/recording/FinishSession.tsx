@@ -19,6 +19,7 @@ type FinishSessionProps = {
   totalLines: number;
   recordedLines: number;
   savedMs: number;
+  targetMs?: number;
   scan: {
     checked: number;
     total: number;
@@ -132,7 +133,7 @@ function ReviewTake({
 }
 
 export function FinishSession({
-  mode, clips, totalLines, recordedLines, savedMs, scan,
+  mode, clips, totalLines, recordedLines, savedMs, targetMs, scan,
   onFinish, onReview, onBack, onLongReads, onCheck, soundScan, onCheckSounds, onPlay, playingClip, onOpenLine,
 }: FinishSessionProps) {
   const headingId = useId();
@@ -156,12 +157,14 @@ export function FinishSession({
             Back to recording
           </button>
           <h1 id={headingId} ref={heading} tabIndex={-1}>Finish session</h1>
-          <p>{recordedLines === totalLines && totalLines > 0
-            ? "You’ve recorded every training line in this plan."
-            : "You can pick up where you left off at any time."}</p>
+          <p>{targetMs !== undefined
+            ? savedMs >= targetMs ? "You’ve reached the recommended duration. Review your takes before training." : "You can continue recording toward your target or resume later."
+            : recordedLines === totalLines && totalLines > 0
+              ? "You’ve recorded every training line in this plan."
+              : "You can pick up where you left off at any time."}</p>
           <dl className="rec-finish-summary">
-            <div><dt>Training lines saved</dt><dd>{recordedLines} of {totalLines}</dd></div>
-            <div><dt>Saved audio</dt><dd>{time(savedMs)}</dd></div>
+            <div><dt>{targetMs === undefined ? "Training lines saved" : "Training prompts saved"}</dt><dd>{recordedLines} of {totalLines}</dd></div>
+            <div><dt>Saved audio</dt><dd>{time(savedMs)}{targetMs !== undefined && ` / ${time(targetMs)}`}</dd></div>
           </dl>
           <div className="rec-finish-actions">
             <button type="button" className="button button-primary" onClick={onFinish}>

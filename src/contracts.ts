@@ -36,7 +36,7 @@ export type Job = {
   id: string
   projectId?: string
   modelId?: string
-  engine?: Engine
+  engine?: Engine | 'kokoro'
   kind: 'training' | 'synthesis' | 'preparation'
   dialogue?: true
   state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
@@ -74,7 +74,8 @@ export interface Maestro {
   getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
   checkTakeSounds(input: { projectId: string; clipIds: string[] }): Promise<Record<string, { label: string; atMs: number }[]>>
   getDeviceReadiness(input: { engine: Engine }): Promise<DeviceReadinessReport>
-  startPreparation(input: { engine: Engine }): Promise<Job>
+  startPreparation(input: { engine: Engine | 'kokoro' }): Promise<Job>
+  startRecordingExample(input: { text: string }): Promise<Job>
   startTraining(input: { projectId: string; epochs: number }): Promise<Job>
   cancelJob(input: { jobId: string }): Promise<unknown>
   startSynthesis(input: DialogueTurn): Promise<Job>

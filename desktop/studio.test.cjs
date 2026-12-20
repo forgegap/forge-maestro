@@ -121,6 +121,48 @@ test('lists built-in Kokoro voices on an empty library and returns their speech 
   assert.deepEqual(studio.getState().models, [])
 })
 
+test('recording examples require preparation, reuse local audio by text, and never create training takes', async (t) => {
+  const { studio, requests, options } = fixture(t, (command, request) => {
+    if (command === 'prepare') return `console.log('{"type":"result","prepared":true}')`
+    const audioPath = path.join(request.workDir, 'preview.wav')
+    return [
+      `require('node:fs').writeFileSync(${JSON.stringify(audioPath)}, Buffer.from(${JSON.stringify(wav().toString('base64'))}, 'base64'))`,
+      `console.log(${JSON.stringify(JSON.stringify({ type: 'result', audioPath }))})`,
+    ].join('\n')
+  })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const text = 'I can finally show you what we built!'
+  assert.throws(() => studio.startRecordingExample({ text }), /Prepare Kokoro/)
+  assert.equal(requests.length, 0)
+  const preparation = studio.startPreparation({ engine: 'kokoro' })
+  assert.equal((await waitForJob(studio, preparation.id)).state, 'succeeded')
+  assert.throws(() => studio.startRecordingExample({ text: '' }), /recording script/)
+  const first = studio.startRecordingExample({ text })
+  assert.equal(studio.startRecordingExample({ text }).id, first.id)
+  assert.equal((await waitForJob(studio, first.id)).state, 'succeeded')
+  assert.equal(requests[1].command, 'synthesize')
+  assert.equal(requests[1].request.text, text)
+  assert.deepEqual(requests[1].request.model, { voice: 'af_heart' })
+  assert.equal(readWavDuration(Buffer.from(studio.getAudio({ jobId: first.id }))), 1000)
+  assert.throws(() => studio.getMcpSpeech(first.id), /MCP generation/)
+  assert.equal(studio.startRecordingExample({ text }).id, first.id)
+  assert.equal(requests.length, 2)
+  const revised = studio.startRecordingExample({ text: text + ' Really!' })
+  assert.notEqual(revised.id, first.id)
+  assert.equal((await waitForJob(studio, revised.id)).state, 'succeeded')
+  assert.deepEqual(studio.getState().projects[0].clips, [])
+  assert.throws(() => studio.startTraining({ projectId: project.id, epochs: 1 }), /Record a take/)
+
+  await studio.close()
+  const reopened = new Studio(options)
+  t.after(() => reopened.close())
+  assert.equal(reopened.startRecordingExample({ text }).id, first.id)
+  fs.rmSync(reopened.audioFile({ jobId: first.id }))
+  const replacement = reopened.startRecordingExample({ text })
+  assert.notEqual(replacement.id, first.id)
+  assert.equal((await waitForJob(reopened, replacement.id)).state, 'succeeded')
+})
+
 test('validates catalog purpose and saves a PCM take with measured duration', (t) => {
   const { studio } = fixture(t, () => '')
   assert.throws(() => studio.createProject({ name: 'Private', use: 'commercial', engine: 'f5' }), /personal use/)
@@ -141,7 +183,7 @@ test('changes a project recording level without replacing its saved takes', (t) 
   const clip = save(studio, project, 'N001')
 
   assert.equal(project.recordingLevel, undefined)
-  for (const level of ['quick', 'quality', 'balanced']) {
+  for (const level of ['quick', 'quality', 'balanced', 'professional']) {
     const updated = studio.setRecordingLevel({ projectId: project.id, level })
     assert.equal(updated.recordingLevel, level)
     assert.deepEqual(updated.clips, [clip])
@@ -149,7 +191,7 @@ test('changes a project recording level without replacing its saved takes', (t) 
   assert.throws(() => studio.setRecordingLevel({ projectId: project.id, level: 'maximum' }), /valid recording level/)
   assert.throws(() => studio.setRecordingLevel({ projectId: 'missing-project', level: 'quick' }), /could not be found/)
   const reopened = new Studio(options)
-  assert.deepEqual(reopened.getState().projects[0], { ...project, clips: [clip], recordingLevel: 'balanced' })
+  assert.deepEqual(reopened.getState().projects[0], { ...project, clips: [clip], recordingLevel: 'professional' })
   assert.deepEqual(Buffer.from(reopened.getClip({ projectId: project.id, promptId: clip.id })), wav())
 })
 
