@@ -22,22 +22,21 @@ pnpm package:mac
 
 On an Intel Mac, use `pnpm package:mac:intel` to build a DMG and ZIP. On Windows x64, use `pnpm package:win` to build the per-user setup EXE and portable ZIP. The packages are written to `release/` and bundle uv. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
 
-The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional background sound check and non-WAV export can need separate first-use downloads.
+The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional recording examples, background sound check and non-WAV export can need separate first-use downloads.
 
 ## Record and train a voice
 
-1. Create a voice project and choose a model for personal or commercial use. In **Training**, run the device check and select **Prepare model** to download the required files.
-2. Open **Record** and choose **Quick clone**, **Balanced** or **Best quality**. Read the guided prompts or import audio with an exact transcript. Each imported clip can be up to 32 MB and 45 seconds, or 30 seconds for F5-TTS. You can play back or redo any take.
-3. Use **Long reads** to practice connected speech and pauses, or **Expressions** to record exclamations such as “Ahh” and “Whoa.” The separate **Listening test** keeps comparison takes out of training. [Voice quality guide](docs/voice-quality.md)
-4. Review your takes before training. **Check saved takes** flags issues such as clipping and background noise. On supported devices, **Check background sounds** downloads YAMNet on first use and runs locally after setup.
-5. In **Training**, choose the number of epochs and start training. An epoch is one pass through your training recordings. When your voice is ready, try it in **Voice library**.
+1. Create a voice project. Choose a model for personal or commercial use, then run the device check and select **Prepare model** in **Training**.
+2. In **Record**, choose **Quick clone**, **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). Read guided prompts or import audio with exact transcripts. Source files can be up to 32 MB and clips up to 45 seconds (30 for F5-TTS).
+3. Optionally prepare Kokoro 82M in setup or recording to hear pronunciation examples generated and cached on first play. **Long reads** covers connected speech and **Expressions** covers vocal reactions. **Listening test** takes are excluded from training.
+4. Review recordings using **Check saved takes** and, on supported devices, **Check background sounds**. Choose epochs in **Training**, then audition the trained voice in **Voice library**. [Voice quality guide](docs/voice-quality.md)
 
-Train only on your own voice or on recordings you have permission to use.
+Train only on your own voice or recordings you have permission to use.
 
 ## Generate audio
 
 - Use **Home** for a quick voice note, **Voice library** for a full script or **Dialogue** to assign different voices to speaker turns. Scripts support up to 20,000 characters.
-- Open **Narration settings** to set the speed, adjust energy or add a minimum pause between sentences. Energy adjusts pitch and presence. GPT-SoVITS, F5-TTS and Sesame also support saved reference deliveries for a specific tone.
+- Open **Narration settings** to set the speed, adjust energy or add a minimum pause between sentences. Energy adjusts pitch and presence. GPT-SoVITS, F5-TTS and Sesame also support saved reference deliveries.
 - Use `[pause]` for a break within a script. To use `[laughs]`, import a laugh WAV in the voice’s profile first.
 - For Qwen, choose the script’s language under **Language**. For an unusual name or word, try a phonetic spelling or include it in your training recordings.
 - Export as WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The first export in a format other than WAV can download a local converter.

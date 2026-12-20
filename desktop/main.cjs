@@ -69,12 +69,14 @@ function registerIpc(renderer) {
     checkTakeSounds: (args) => soundReview.check(args),
     getDeviceReadiness: ({ engine }) => deviceReadiness(engine),
     startPreparation: async ({ engine }) => {
+      if (engine === 'kokoro') return studio.startPreparation({ engine })
       const report = await deviceReadiness(engine)
       if (!report.ready) {
         throw new Error(report.issues.find(({ severity }) => severity === 'blocker')?.message ?? 'Review your device check before preparing the model.')
       }
       return studio.startPreparation({ engine })
     },
+    startRecordingExample: (args) => studio.startRecordingExample(args),
     startTraining: async (args) => {
       const report = await deviceReadiness(studio.projectEngine(args.projectId))
       if (!report.ready) {

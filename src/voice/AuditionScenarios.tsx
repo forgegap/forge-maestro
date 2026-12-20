@@ -1,4 +1,4 @@
-import { BookOpen, MessageCircle, Radio, Type } from 'lucide-react'
+import { BookOpen, Megaphone, MessageCircle, Radio, Type } from 'lucide-react'
 import { StudioInfo } from '../ui/StudioInfo'
 import './voice.css'
 
@@ -17,6 +17,11 @@ const scenarios = [
     name: 'Announcement',
     icon: Radio,
     text: 'A quick update for everyone heading downtown. The seven forty-five train leaves from platform six. Please give yourself a few extra minutes.',
+  },
+  {
+    name: 'Product launch',
+    icon: Megaphone,
+    text: 'Here’s the part I’ve been waiting to show you. One tap, and the whole thing comes together. Look at that! We just saved an hour of work. Now imagine what you could do with that time.',
   },
   {
     name: 'Pronunciation',

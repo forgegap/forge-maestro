@@ -1,5 +1,5 @@
 export type Prompt = { id: string; text: string; style: string; cue?: string; direction?: string; coverage?: string };
-export type RecordingLevel = "quick" | "balanced" | "quality";
+export type RecordingLevel = "quick" | "balanced" | "quality" | "professional";
 
 export const referencePrompts: Prompt[] = [
   { id: "R001", text: "I think we can make that work if we start early tomorrow.", style: "Neutral" },
@@ -227,6 +227,27 @@ export const trainingPrompts: Prompt[] = [
   },
 ];
 
+export const professionalPrompts: Prompt[] = [
+  { id: "A001", text: "We've been waiting to share this, and today is finally the day!", style: "Excited", direction: "Build anticipation, then brighten on the last word." },
+  { id: "A002", text: "Oh, this is the part I love. Watch what happens next!", style: "Excited", direction: "Read with a smile and put extra energy into the invitation." },
+  { id: "A003", text: "You can start with a blank page and have something real in minutes!", style: "Excited", direction: "Lift the important words, keep the endings clear, and let the pitch come down." },
+  { id: "A004", text: "There is a simpler way to bring all those pieces together.", style: "Confident", direction: "Keep the opening steady and clearly stress 'simpler' and 'together'." },
+  { id: "A005", text: "Everything you need is ready the moment you open your workspace.", style: "Confident", direction: "Speak with an assured, grounded delivery and a decisive finish." },
+  { id: "A006", text: "We started with a question, and built the answer from the ground up.", style: "Confident", direction: "Give the two halves their own emphasis and keep your breath moving." },
+  { id: "A007", text: "What if the most difficult part could actually be the easiest?", style: "Curious", direction: "Open with a gentle rise. Let the question develop as if discovering the idea." },
+  { id: "A008", text: "Have you ever wondered what happens between those two steps?", style: "Curious", direction: "Invite someone in rather than interrogating them. Lift on the question." },
+  { id: "A009", text: "Now here's the interesting question. Where do we go from here?", style: "Curious", direction: "Signal a new idea with a pitch reset, then ask the question naturally." },
+  { id: "A010", text: "We did it! Every single piece finally fits together.", style: "Celebratory", direction: "Let your genuine happiness lift the first phrase, then carry it through the ending." },
+  { id: "A011", text: "Look at that! Six months of work, and we can finally show the result.", style: "Celebratory", direction: "Use a quick, bright opening and a proud finish. Keep your volume comfortable." },
+  { id: "A012", text: "Today belongs to everyone who helped make this happen. Thank you!", style: "Celebratory", direction: "Make the thanks warm and personal, with energy still in the last words." },
+  { id: "A013", text: "Imagine what you could build if the tools worked the way you think.", style: "Inspired", direction: "Start warmly and gradually widen the pitch range as the idea develops." },
+  { id: "A014", text: "Every small step brings us a little closer to the world we want.", style: "Inspired", direction: "Give the thought a hopeful, forward-moving rhythm and a warm ending." },
+  { id: "A015", text: "Your best idea might be the one you haven't tried yet.", style: "Inspired", direction: "Speak intimately at first, then add energy to the invitation near the end." },
+  { id: "A016", text: "Before I show you the result, let me tell you what changed.", style: "Anticipation", direction: "Use a brief pause after 'result' and save some energy for the next thought." },
+  { id: "A017", text: "Keep your eyes on the little blue light right beside the dial.", style: "Anticipation", direction: "Slow the beginning slightly and make the last few words feel important." },
+  { id: "A018", text: "We've saved the biggest surprise for the very end of this story.", style: "Anticipation", direction: "Keep the pace patient and add a small lift on 'biggest surprise'." },
+];
+
 const quickPromptIds = new Set([
   "N001", "N007", "N016", "N041", "N043", "N048", "N052", "N063", "N068",
   "P001", "P002", "P012", "P017",
@@ -242,6 +263,7 @@ const balancedPromptIds = new Set([
 ]);
 
 export function promptsForLevel(level: RecordingLevel): Prompt[] {
+  if (level === "professional") return [...trainingPrompts, ...professionalPrompts];
   if (level === "quality") return [...trainingPrompts];
   return trainingPrompts.filter(({ id }) => quickPromptIds.has(id) || (
     level === "balanced" && (
@@ -372,6 +394,453 @@ export const longFormPrompts: Prompt[] = [
   },
 ];
 
+export const professionalPassages: Prompt[] = [
+  {
+    id: "B001", style: "Neutral", coverage: "Everyday detail",
+    text: "I left the house just before eight and walked down to the corner shop. The owner had already put the fresh bread in the window. I bought two rolls, picked up the newspaper and took the longer path through the park.",
+    direction: "Speak as if explaining your morning to a friend, with a relaxed falling finish.",
+  },
+  {
+    id: "B002", style: "Neutral", coverage: "Everyday detail",
+    text: "Last Thursday, I finally cleared the shelves in the spare room. Most of what I found was useful, so I put the tools in one box, old photographs in another, and the things I no longer needed by the front door.",
+    direction: "Let the commas mark gentle boundaries. Keep your usual rhythm.",
+  },
+  {
+    id: "B003", style: "Conversation", coverage: "Question and response",
+    text: "Did you notice the little bird outside our window this morning? It was standing right on the edge of the flowerpot, looking inside. I wondered whether it could see us. Would you believe it stayed there until we finished breakfast?",
+    direction: "Let both questions sound like actual questions. Smile gently on the last phrase.",
+  },
+  {
+    id: "B004", style: "Conversation", coverage: "Natural hesitation",
+    text: "We could take the smaller road past the farm, or maybe the bridge is open again. I'd have to check. Either way, let's leave before the shops close; I promised I'd pick up some flour for the cake.",
+    direction: "Give the moment of uncertainty a brief breath, then move on naturally.",
+  },
+  {
+    id: "B005", style: "Explainer", coverage: "Instructions",
+    text: "First, open the back panel and find the small silver screw beside the handle. Loosen it carefully until the latch slides free, then close the panel again. Try the handle twice to make sure everything is sitting where it should.",
+    direction: "Stress the successive actions without turning the line into a list of isolated words.",
+  },
+  {
+    id: "B006", style: "Explainer", coverage: "Contrast",
+    text: "A map can show you where each road goes, while a timetable tells you when a service leaves. You need both if you plan to change trains. Check the route before you set off, then keep an eye on the time.",
+    direction: "Mark a clear contrast between the two ways of doing something.",
+  },
+  {
+    id: "B007", style: "Storytelling", coverage: "Atmosphere",
+    text: "Snow was falling over the courtyard, and the only light came from a lamp outside the old kitchen. Maya pressed her hand against the frosted glass. Just as she turned away, somebody lit another lamp in the house across the road.",
+    direction: "Start with a low, easy pitch and let it lift as the scene changes.",
+  },
+  {
+    id: "B008", style: "Storytelling", coverage: "Dialogue in context",
+    text: "The boy was about to step onto the path when his sister called, \"Wait for me.\" He held the gate open until she reached him. Then they walked through the orchard together, kicking the fallen leaves out of each other's way.",
+    direction: "Slightly change the intention of the quoted words while keeping your speaking voice.",
+  },
+  {
+    id: "B009", style: "Excited", coverage: "Product reveal",
+    text: "I've been looking forward to showing you this all week. See that little button at the top? With one quick press, every piece of your project is ready to explore. And here's the best part: you can change things as you go!",
+    direction: "Let the excitement build from the first thought to the reveal. Keep consonant endings audible.",
+  },
+  {
+    id: "B010", style: "Excited", coverage: "Feature payoff",
+    text: "Here it is! We took something that used to need five different steps and put it right where you already work. Look at how the pieces connect when you drag them into place. You can actually see your idea coming together!",
+    direction: "Use a bright lift on the first sentence, then ride the momentum through the explanation.",
+  },
+  {
+    id: "B011", style: "Excited", coverage: "Discovery",
+    text: "Oh, I have to show you what happened when we tried the new setup this morning. The old problem simply disappeared, and suddenly everything made sense. We kept finding little ways to use it. I can't wait to see what you'll do.",
+    direction: "Use clear pitch peaks on the discoveries, with room to reset between thoughts.",
+  },
+  {
+    id: "B012", style: "Excited", coverage: "Fast promo",
+    text: "Think of an idea. Open a new project. Start building while the thought is still fresh. Every tool you need is right there, ready to go. And when inspiration strikes again, you can pick up exactly where you left off!",
+    direction: "Let the short sentences bounce; slow just enough on the benefit to make the words distinct.",
+  },
+  {
+    id: "B013", style: "Confident", coverage: "Product value",
+    text: "Good tools have a simple job: they help people do their best work. We built this workspace around the steps you already take every day. Open a project, find your files, and get straight to the part you came here to do.",
+    direction: "Keep the first phrase grounded and use decisive emphasis on the concrete benefit.",
+  },
+  {
+    id: "B014", style: "Confident", coverage: "Measured persuasion",
+    text: "You should be able to share a draft without wondering which copy everyone else has. Each person can see the same version and add a note in context. When the team meets again, the important decisions are already there to review.",
+    direction: "Give the contrast clear emphasis, then finish with a firm, natural fall.",
+  },
+  {
+    id: "B015", style: "Confident", coverage: "Direct invitation",
+    text: "If you're ready to start, choose a template and make it your own. You can set the colors, organize the pages and invite the people you work with. Everything stays easy to find as your project grows from its first sketch.",
+    direction: "Use an assured tone with a small lift on each actionable phrase.",
+  },
+  {
+    id: "B016", style: "Confident", coverage: "Precise emphasis",
+    text: "Every team has its own rhythm. Some people like to plan each step before getting started, while others work things out through practice. We designed the tool so you can choose the approach that makes sense for the project in front of you.",
+    direction: "Make the words about choice stand out while keeping the volume consistent.",
+  },
+  {
+    id: "B017", style: "Curious", coverage: "Rhetorical question",
+    text: "What if the first version of an idea could take just a few minutes to bring to life? What would you try that you've never tried before? I started thinking about those questions when a friend showed me his rough notebook.",
+    direction: "Let the first question rise and the second thought open up naturally.",
+  },
+  {
+    id: "B018", style: "Curious", coverage: "Exploration",
+    text: "Have you ever opened a box and found something you had completely forgotten? I found an old notebook yesterday with six pages of tiny drawings. The labels were faded, but there was one sketch I could still recognize from across the room.",
+    direction: "Sound genuinely intrigued. Give the listener room to anticipate the explanation.",
+  },
+  {
+    id: "B019", style: "Curious", coverage: "Thoughtful inquiry",
+    text: "How do you decide when an idea is ready to share? Do you wait until every detail is perfect, or show someone the early version and see what they think? I've been experimenting with both approaches, and the results surprised me.",
+    direction: "Ask the questions with different pitch endings, leaving a small space between them.",
+  },
+  {
+    id: "B020", style: "Curious", coverage: "Unexpected mechanism",
+    text: "There's a funny little gap between these two pieces even when both of them are lined up correctly. I looked at the drawing, then turned the object over to check the underside. What do you think that small notch is for?",
+    direction: "Lift on the mystery and give the last question a conversational shape.",
+  },
+  {
+    id: "B021", style: "Celebratory", coverage: "Payoff and joy",
+    text: "We made it! The doors opened this morning and the first visitors are already inside. Everybody who stayed late to help us prepare gets to enjoy this moment. I want to thank everyone who carried boxes, painted signs and kept us laughing.",
+    direction: "Let the first words lift spontaneously, then keep a smiling voice through the thanks.",
+  },
+  {
+    id: "B022", style: "Celebratory", coverage: "Team milestone",
+    text: "Six weeks ago we had a rough drawing on a piece of paper. Today, the finished thing is sitting right here beside us. Every little experiment taught us something useful, and look how far we came! I hope you're as proud as I am.",
+    direction: "Build toward the milestone with vivid emphasis and a delighted ending.",
+  },
+  {
+    id: "B023", style: "Celebratory", coverage: "Personal pride",
+    text: "I remember the first time I tried to make this work on my own. I got stuck before the second step, but eventually everything clicked. And today I watched someone else do it from start to finish. That made my entire week.",
+    direction: "Let pride come through in the slow line, then pick up into the final sentence.",
+  },
+  {
+    id: "B024", style: "Celebratory", coverage: "Community warmth",
+    text: "To everyone who tried the early version, sent us notes and told us where we could improve, thank you. Your suggestions are in the finished project now. I'm so happy we got to make this together. Let's enjoy what we've achieved!",
+    direction: "Make the recognition feel personal. Keep the final invitation light and energetic.",
+  },
+  {
+    id: "B025", style: "Inspired", coverage: "Vision",
+    text: "Imagine waking up with an idea that seems too big to start. Instead of spending the morning deciding where to begin, you can sketch the first piece and share it with somebody you trust. Little by little, the entire thing takes shape.",
+    direction: "Start quietly and widen your pitch on the words that describe possibility.",
+  },
+  {
+    id: "B026", style: "Inspired", coverage: "Meaningful work",
+    text: "The happiest moments of my work often happen when something finally connects. A thought from one conversation meets a sketch from another, and suddenly I can see where it's going. Those moments are worth making space for, however small they may seem.",
+    direction: "Speak with warmth and increasing momentum. Leave a beat after the first sentence.",
+  },
+  {
+    id: "B027", style: "Inspired", coverage: "Encouragement",
+    text: "Maybe you've been thinking about learning something new for years. You don't have to know exactly where the road will lead before taking the first step. A little curiosity and enough time to practice can open doors you never expected to find.",
+    direction: "Address one person with a gentle conviction and a hopeful rise on the last thought.",
+  },
+  {
+    id: "B028", style: "Inspired", coverage: "Closing message",
+    text: "The things we build often start as ordinary moments: a question, a conversation, or a small idea we can't quite let go. Give that idea a little room and see where it takes you. There might be something wonderful waiting on the other side.",
+    direction: "Let the first thought feel intimate, then gradually move toward a full, warm ending.",
+  },
+  {
+    id: "B029", style: "Anticipation", coverage: "Teaser",
+    text: "Before I open this folder, I want you to remember how much work we had to do just to get to this point. Keep that in mind as I turn to the next page, because what you'll see there changes everything that follows.",
+    direction: "Begin with controlled energy. Pause briefly before the final phrase and lift its importance.",
+  },
+  {
+    id: "B030", style: "Anticipation", coverage: "Reveal preparation",
+    text: "We've spent the past few mornings trying to solve the same small problem. Each time we found an answer, another question appeared. This morning something happened that made us look at it differently. Let me show you the exact moment we noticed.",
+    direction: "Build expectation without dropping into a whisper. Connect the clauses.",
+  },
+  {
+    id: "B031", style: "Anticipation", coverage: "Attention and payoff",
+    text: "Look closely at the empty space in the middle of this screen. At first, it seems as though nothing is going to happen. But when I choose the second option, the pieces start moving into place. Now watch what appears in the center.",
+    direction: "Speak in a measured rhythm and reserve the biggest lift for the end.",
+  },
+  {
+    id: "B032", style: "Anticipation", coverage: "Story hook",
+    text: "When the last visitor left the exhibition, the guide led us down a narrow set of steps behind the stage. He unlocked a little door at the bottom and asked us to wait. Then the lights came on, one by one.",
+    direction: "Allow a short pause before the final image while keeping the voice connected.",
+  },
+  {
+    id: "B033", style: "Neutral", coverage: "Consonant contrasts",
+    text: "I asked Jill to put the beige badge on the shelf by the small brass box. The box had a crack in the lid, but its hinge still moved smoothly. She found a strip of fresh fabric and carefully wrapped it.",
+    direction: "Read the paired sounds clearly in context, at your everyday pace.",
+  },
+  {
+    id: "B034", style: "Neutral", coverage: "Vowel contrasts",
+    text: "We walked past a full pool, then stopped near the little beach to look at the bright white boats. A man stood beside a blue bench, reading a list of names. When he saw us, he put the book back in his bag.",
+    direction: "Keep each word distinct without exaggerating or changing your accent.",
+  },
+  {
+    id: "B035", style: "Neutral", coverage: "Clusters and final consonants",
+    text: "The guests brought crisp bread, smoked fish and fresh pears to the picnic. Frank checked the straps on each backpack while Ruth packed the plates. By dusk, the narrow track through the woods was quiet, and we could hear the distant birds.",
+    direction: "Give the endings of the words their usual shape. Keep the overall line flowing.",
+  },
+  {
+    id: "B036", style: "Neutral", coverage: "Weak forms and linked speech",
+    text: "I could have gone to the shop on my own, but I thought it might be nice to take you along. There's a little place near the station where we used to get lunch. We could stop there if we have time.",
+    direction: "Read as a single natural thought, including your usual reduced unstressed syllables.",
+  },
+  {
+    id: "B037", style: "Explainer", coverage: "Acronyms and measurements",
+    text: "The device needs a U S B C cable and a power supply rated for twenty watts. Give it about ten centimetres of space above the vent. If you connect it through a hub, make sure the hub can deliver enough power.",
+    direction: "Say each letter and measurement distinctly. Avoid a pause between related quantities.",
+  },
+  {
+    id: "B038", style: "Explainer", coverage: "Dates and currency",
+    text: "The booking is for Tuesday, the fourteenth of April, at ten thirty in the morning. The total is one hundred forty-nine dollars and fifty cents, including the deposit. If the date changes, contact the desk before the end of the previous day.",
+    direction: "Keep numbers grouped by meaning, with a clear change of emphasis after the date.",
+  },
+  {
+    id: "B039", style: "Explainer", coverage: "Version numbers",
+    text: "The current version is four point two point one, and the old version is still available in the downloads folder. Save a copy of your configuration first. When the new version opens, check that all of your usual settings came across.",
+    direction: "Use clear, natural spacing for the version, then settle into explanatory delivery.",
+  },
+  {
+    id: "B040", style: "Explainer", coverage: "Technical vocabulary",
+    text: "Latency is the time it takes a request to travel to its destination and come back. Bandwidth describes how much data can move in a given time. Both matter when you are sending a large file or talking to somebody online.",
+    direction: "Keep terms like latency and bandwidth clear, as if teaching a new colleague.",
+  },
+  {
+    id: "B041", style: "Conversation", coverage: "Contrastive stress",
+    text: "I didn't mean tomorrow morning, I meant this afternoon. The meeting room is only free until four, so we need to pack up before then. Could you bring the spare charger as well? I left mine plugged in beside the kitchen window.",
+    direction: "Stress 'this afternoon' rather than 'tomorrow'. Let the question sound casual.",
+  },
+  {
+    id: "B042", style: "Conversation", coverage: "Unscripted rhythm",
+    text: "I thought you were waving at me, so I waved back. Then I realized the bus was right behind my shoulder. No wonder the driver looked confused! I turned around and kept walking, hoping nobody I knew had noticed the whole thing.",
+    direction: "Read the false impression with a light smile; make the correction feel spontaneous.",
+  },
+  {
+    id: "B043", style: "Conversation", coverage: "Casual questions",
+    text: "Are you going to the market before lunch, or should we meet there afterward? I've got a few things to take care of first. If the weather stays clear, we could eat outside underneath those big trees near the old fountain.",
+    direction: "Use natural question intonation and give the reply a different pitch contour.",
+  },
+  {
+    id: "B044", style: "Conversation", coverage: "Friendly disagreement",
+    text: "I see why you'd choose the taller one, especially with all those books on the shelf. My concern is that it might block the light near the window. What if we moved the lamp first and tried both options before deciding?",
+    direction: "Show mild disagreement through emphasis rather than volume.",
+  },
+  {
+    id: "B045", style: "Storytelling", coverage: "Long connected phrase",
+    text: "While the others stood near the doorway trying to decide whether the storm would pass before sunset, Anna slipped into the kitchen and put a fresh kettle on, because she had a feeling that nobody would be going anywhere for quite some time.",
+    direction: "Keep the subordinate clause moving and let the main action resolve.",
+  },
+  {
+    id: "B046", style: "Storytelling", coverage: "Sound and suspense",
+    text: "From inside the empty room came a soft scratching sound, followed by the slow scrape of a chair against the floor. Daniel pressed his ear against the wall. For a moment there was silence, and then somebody began to hum a tune.",
+    direction: "Let the descriptive phrases breathe, then narrow the pace before the conclusion.",
+  },
+  {
+    id: "B047", style: "Storytelling", coverage: "Dialogue and tenderness",
+    text: "The little girl held up the torn corner of her drawing, her eyes fixed on the blue pencil lying beside it. \"We can fix that,\" her brother said. He brought over a clean sheet of paper and sat down beside her.",
+    direction: "Make the reported speech tender without adopting a different character voice.",
+  },
+  {
+    id: "B048", style: "Storytelling", coverage: "Lists and pacing",
+    text: "We packed the old camera, a pair of binoculars, some sandwiches and a flask of tea. At the last minute, Julia added a wool blanket. It turned out to be the one thing we used most during the long evening by the lake.",
+    direction: "Take a tiny breath after the list, then finish the story in a clean connected phrase.",
+  },
+  {
+    id: "B049", style: "Reassuring", coverage: "Warm guidance",
+    text: "It's perfectly fine to stop for a minute if you feel things are moving too quickly. Take a breath, look over what you've already done, and choose the next step when you're ready. We have enough time to work through this together.",
+    direction: "Give the listener a sense of time and space, with a fully voiced soft tone.",
+  },
+  {
+    id: "B050", style: "Reassuring", coverage: "Empathy",
+    text: "I know how frustrating it can be when something you've tried several times still doesn't work. We can sit down and look at each part of the problem. Once we find where it starts, the next step should be easier to see.",
+    direction: "Let the first sentence acknowledge the feeling; then brighten slightly as you offer help.",
+  },
+  {
+    id: "B051", style: "Reassuring", coverage: "Clear instructions",
+    text: "Keep both hands on the edge of the table, and take your time as you stand up. I'll move the chair out of the way. When you're comfortable, we can walk to the doorway together. There's really no need to hurry.",
+    direction: "Move steadily through the instructions and bring the pitch down on the final assurance.",
+  },
+  {
+    id: "B052", style: "Reassuring", coverage: "Comfort",
+    text: "I saved you a seat by the window, right beside the little shelf with the blue vase. You can see the whole garden from there. Sit for as long as you like, and I'll bring you something warm to drink when you're ready.",
+    direction: "Read with warmth and soft emphasis on the familiar details.",
+  },
+  {
+    id: "B053", style: "Urgent", coverage: "Clear direction",
+    text: "Please check the side entrance before the truck arrives. If the red light is still flashing, step back and call the office from a safe place. We need to know which gate is open before the driver turns into the yard.",
+    direction: "Quickly convey importance, but keep every consonant and action intelligible.",
+  },
+  {
+    id: "B054", style: "Urgent", coverage: "Deadline",
+    text: "The final file needs to reach the print shop by quarter past three. Check the job number at the top of the document, attach the correct image and send it through as soon as you can. Let me know when it arrives.",
+    direction: "Use a brisk yet controlled pace, stressing the exact deadline and action.",
+  },
+  {
+    id: "B055", style: "Urgent", coverage: "Attention shift",
+    text: "Hold on a second! There's a glass on the very edge of that shelf. Take the heavy box down first so you have room to reach. Then move the glass toward the back, where it won't get knocked over when you walk past.",
+    direction: "Give the short opening a firm attack, then communicate the details in one steady phrase.",
+  },
+  {
+    id: "B056", style: "Urgent", coverage: "Focused instruction",
+    text: "Before anybody leaves the room, ask them to check that their names are on the sheet beside the door. The bus is waiting in the courtyard. We need a final count before it pulls away, so please bring the sheet straight to me.",
+    direction: "Make the instructions clear, with no shouting and a decisive finish.",
+  },
+  {
+    id: "B057", style: "Reflective", coverage: "Personal memory",
+    text: "When I was little, summer afternoons seemed to stretch out forever. We'd sit by the kitchen door with a bowl of strawberries and make up reasons to stay outside. I still remember how the sunlight moved across the floor as evening approached.",
+    direction: "Use gentle pauses between thoughts; keep the voice resonant as the energy settles.",
+  },
+  {
+    id: "B058", style: "Reflective", coverage: "Thought and change",
+    text: "I used to think that finishing something meant I had to move straight on to the next task. Over the years, I've noticed how much I learn by looking back at a finished project. Even a short pause can make the next one better.",
+    direction: "Slow slightly where you consider the change, and let the last phrase resolve softly.",
+  },
+  {
+    id: "B059", style: "Reflective", coverage: "Uncertainty",
+    text: "I can't remember exactly when we decided to change our plans, but I can picture the room where we talked about it. There was a small lamp on the table and rain outside. We stayed there until the decision finally felt right.",
+    direction: "Let the first line feel thoughtful, then add clarity to the realization.",
+  },
+  {
+    id: "B060", style: "Reflective", coverage: "Calm emphasis",
+    text: "There are certain things I only notice when I slow down enough to listen. The sound of footsteps in the hallway, a kettle beginning to boil, and the wind moving around the corner of the window. Each one makes the room feel familiar.",
+    direction: "Use a comfortable lower register without flattening the key words.",
+  },
+  {
+    id: "B061", style: "Amused", coverage: "Playful reveal",
+    text: "I spent ten minutes trying to figure out why my phone wasn't connecting to the speaker. Finally, I asked my neighbor for help. She took one look at the buttons and pointed at the power switch. Yes, the speaker had been off the whole time.",
+    direction: "Smile into the discovery and let the punch line land with a small laugh if it feels natural.",
+  },
+  {
+    id: "B062", style: "Amused", coverage: "Playful question",
+    text: "Have you ever agreed to bake something without checking how big the recipe was? I did that last weekend. By the time I finished, there were three bowls on the table and enough dough to feed everyone on our entire street.",
+    direction: "Use a light rise at the question, then a smiling delivery through the answer.",
+  },
+  {
+    id: "B063", style: "Amused", coverage: "Contrast in story",
+    text: "My dog has a very particular view of personal space. He'll happily sleep on the far end of the couch until I sit down with a book. Then, somehow, the only suitable place in the entire house is directly on top of me.",
+    direction: "Keep the setup casual. Let the contrast do the work when you get to the ending.",
+  },
+  {
+    id: "B064", style: "Amused", coverage: "Friendly teasing",
+    text: "When you told me you'd packed light, I pictured a small bag over your shoulder. I certainly wasn't expecting two suitcases, a blanket, and a whole stack of books. At least we won't have trouble finding something to read! That's a relief.",
+    direction: "Keep the tone affectionate and let the short last line have a little extra lift.",
+  },
+  {
+    id: "B065", style: "Disappointed", coverage: "Restrained emotion",
+    text: "I'd really been looking forward to visiting that little gallery with you this weekend. Apparently, the exhibition closed a week earlier than I thought. Perhaps we can find another one nearby, but I wish I'd checked the announcement before we planned the trip.",
+    direction: "Let the pitch fall gently. Keep consonants intelligible through the quieter ending.",
+  },
+  {
+    id: "B066", style: "Disappointed", coverage: "Expectation and repair",
+    text: "We had everything ready for the show, right down to the little printed cards beside the seats. It's a shame the weather changed so suddenly. Once we know when we can use the hall again, we can send everyone the new date.",
+    direction: "Reflect the disappointment briefly, then lift slightly toward the practical next step.",
+  },
+  {
+    id: "B067", style: "Surprised", coverage: "Rapid pitch reset",
+    text: "Wait, was that the same song we heard on the radio yesterday? I thought I'd imagined the tune when I started humming it this morning. Now that I've heard the words again, I can finally remember where I first heard it.",
+    direction: "Give the opening question a genuine pitch change. Settle for the explanation.",
+  },
+  {
+    id: "B068", style: "Surprised", coverage: "Discovery",
+    text: "Oh, I didn't realize the little shop was still here! My grandfather used to bring us past this window every Sunday on the way home. I wonder whether they still sell those small paper bags of sweets. Let's go in and have a look.",
+    direction: "Lift quickly on the discovery, return to your speaking pitch, then smile at the final line.",
+  },
+  {
+    id: "B069", style: "Quiet and confidential", coverage: "Intimate voice",
+    text: "Come over to the window for a moment. See the narrow path just beyond the garden shed? That's where I found the old stone with the little letters carved into it. I don't think anybody else in the house knows it's there.",
+    direction: "Reduce volume naturally while staying fully voiced and clear.",
+  },
+  {
+    id: "B070", style: "Quiet and confidential", coverage: "Soft phrasing",
+    text: "I'll leave the spare key underneath the flowerpot beside the back step. Everybody will be asleep when you get here, so try the door before you knock. There should be a little lamp on in the hallway to help you find your way.",
+    direction: "Keep the sound gentle and connected, with a small pause before the detail.",
+  },
+  {
+    id: "B071", style: "Annoyed", coverage: "Controlled tension",
+    text: "I called the office on Monday, sent the form on Tuesday and checked the details again this morning. Now they're asking for the original copy I gave them last week. I just want to understand which step we're supposed to take next.",
+    direction: "Put mild frustration into stressed words without raising your voice.",
+  },
+  {
+    id: "B072", style: "Annoyed", coverage: "Boundaries",
+    text: "Could we please put the tools back in the drawer when we're finished with them? I looked for the small screwdriver for nearly half an hour yesterday. If we leave everything in the right place, the next person can actually get started.",
+    direction: "Keep the first line firm, then settle into an even, understandable pace.",
+  },
+  {
+    id: "B073", style: "Explainer", coverage: "Heteronyms",
+    text: "I read the instructions yesterday, so I'll read them again with you now. We will record each change in the log and keep the finished record on the shelf. When you wind the handle, let the wind outside remind you to check the door.",
+    direction: "Use your natural pronunciation of both meanings in each word pair.",
+  },
+  {
+    id: "B074", style: "Neutral", coverage: "Names and places",
+    text: "Aisha and Xavier met Joaquín at the café shortly before the afternoon train. They had planned to visit Edinburgh, but the weather forecast called for heavy rain. So they bought some food at the station and headed back toward the little house by the sea.",
+    direction: "Say each unfamiliar name the way you would naturally. Keep the rest conversational.",
+  },
+  {
+    id: "B075", style: "Explainer", coverage: "Mixed technical terms",
+    text: "The A P I accepts a J S O N request with three required fields. If the network returns a timeout, wait about thirty seconds before sending the request again. Check the response code and preserve the original identifier in your notes.",
+    direction: "Speak the abbreviations as letters and group the measurements naturally.",
+  },
+  {
+    id: "B076", style: "Neutral", coverage: "Stress and compounds",
+    text: "The blackbird landed on the greenhouse roof while we were setting up the green house across the garden. I was going to present the present that morning, but the morning guests arrived early. So we put the little gift away for later.",
+    direction: "Read each contrast in the normal sentence rhythm. Notice where the natural stress falls.",
+  },
+  {
+    id: "B077", style: "Excited", coverage: "Benefit and contrast",
+    text: "Remember when finishing a small change meant opening three different windows and searching for the right file? Now we can do that entire sequence from one place. There it is, already updated! That means more time to actually work on the next idea.",
+    direction: "Start with an everyday problem, then clearly lift into the solution and keep its finish distinct.",
+  },
+  {
+    id: "B078", style: "Confident", coverage: "Rhythmic product explanation",
+    text: "Start with a question you genuinely care about. Bring in the material you already have and arrange it in the order that helps you think. Then open up the next piece when you're ready. The whole workspace is designed around your own process.",
+    direction: "Use steady authority and a measured emphasis on each step, then a final pitch fall.",
+  },
+  {
+    id: "B079", style: "Curious", coverage: "From problem to possibility",
+    text: "What would you do if an old idea suddenly became possible again? Would you finish the original version, or would you start fresh with everything you've learned since then? I think both options are interesting, and I'd love to find out what happens.",
+    direction: "Give the questions different melodic endings and connect the answer as an invitation.",
+  },
+  {
+    id: "B080", style: "Celebratory", coverage: "Strong finish",
+    text: "That first rough sketch has finally turned into something we can put in people's hands. We learned from every experiment, including the ones that went nowhere. Now we're here, and all those pieces have come together. What a wonderful feeling to share!",
+    direction: "Allow a wide but comfortable pitch range. Let the last sentence land with genuine pride.",
+  },
+  {
+    id: "B081", style: "Inspired", coverage: "Promo close",
+    text: "The best ideas often come when nobody is asking you to have one. On a walk, over a cup of coffee, halfway through a conversation with a friend. Give yourself the means to act on that moment. Let's see what it can become.",
+    direction: "Build from gentle, conversational warmth to a clear passionate invitation.",
+  },
+  {
+    id: "B082", style: "Anticipation", coverage: "Reveal and release",
+    text: "Everything I showed you up to this moment was built using the same little set of tools. There's one more thing I want you to notice before we finish. When I press this button, watch the result. There it is, ready to share!",
+    direction: "Start intimate and measured, then lift suddenly when you reach the final discovery.",
+  },
+  {
+    id: "B083", style: "Conversation", coverage: "Shifting emotion",
+    text: "I was starting to worry the delivery wouldn't make it before we left. Then the driver called from the road and asked which gate to use. Oh, there he is now! I'm glad we waited. Let's bring the boxes straight inside before the rain starts.",
+    direction: "Move from uncertainty through surprise to relief, with clear words through the transitions.",
+  },
+  {
+    id: "B084", style: "Explainer", coverage: "Long contrast and closure",
+    text: "An introduction helps a listener understand what matters, an example gives them something concrete to remember, and a conclusion brings those ideas together. You can vary the pace throughout, especially when you want a detail to stand out, while keeping the central message clear.",
+    direction: "Give each contrast a gentle pitch reset. Carry the pace across the full passage.",
+  },
+  {
+    id: "B085", style: "Excited", coverage: "Promotional buildup",
+    text: "One of my favorite things about showing a new idea to somebody is watching the exact moment they see what they can do with it. We've been seeing that happen all week. Now it's your turn to try it and discover the possibilities!",
+    direction: "Start with a gradual rise and let the invitation be your strongest emphasis.",
+  },
+  {
+    id: "B086", style: "Confident", coverage: "Grounded contrast",
+    text: "You can make a small adjustment today and return to the same project a month from now without losing the thread of what you did. All the important details are recorded in context. Open the project, and you'll know just where to begin.",
+    direction: "Use controlled emphasis with a relaxed tone. Keep the two contrasted ideas distinct.",
+  },
+  {
+    id: "B087", style: "Inspired", coverage: "Personal invitation",
+    text: "Think about somebody who gave you the encouragement you needed at just the right time. What did they say that made you feel able to try? That kind of support matters. We can all make a little more room for it in our everyday work.",
+    direction: "Let the breath reset naturally after the first question; the final phrase carries warmth.",
+  },
+  {
+    id: "B088", style: "Storytelling", coverage: "Rhythm and resolution",
+    text: "The last train pulled away from the station just as we reached the top of the stairs. For a moment we stood without speaking, then Sam pointed to the sign for the night bus. We laughed, took the stairs back down and headed outside.",
+    direction: "Read with a steady story rhythm and a soft, satisfied ending.",
+  },
+];
+
+export function longPromptsForLevel(level: RecordingLevel): Prompt[] {
+  return level === "professional" ? [...longFormPrompts, ...professionalPassages] : longFormPrompts;
+}
+
 // These passages are for listening tests. Saved takes with T IDs are excluded from training.
 export const longFormEvaluationPrompts: Prompt[] = [
   {
@@ -406,6 +875,40 @@ export const longFormEvaluationPrompts: Prompt[] = [
   },
 ];
 
-export const evaluationPrompts = [...sentenceEvaluationPrompts, ...longFormEvaluationPrompts];
+export const promoEvaluationPrompts: Prompt[] = [
+  {
+    id: "T031", style: "Excited", coverage: "Product reveal",
+    text: "Ready to see something I have been waiting to share? We took the little sketch you saw last week and turned it into a working prototype. Look how the whole panel updates when I change this one value. There it is! Try it for yourself.",
+    direction: "Sound genuinely eager, with a natural pitch reset between the question, explanation and payoff.",
+  },
+  {
+    id: "T032", style: "Confident", coverage: "Benefit and emphasis",
+    text: "We designed this tool for people who spend their day making decisions. The information you need is already there when you open a project. Take a look at the current version, make an adjustment and share the result. The next step is in your hands.",
+    direction: "Keep the delivery assured. Make the benefit and invitation clear with separate melodic phrases.",
+  },
+  {
+    id: "T033", style: "Curious", coverage: "Rhetorical questions",
+    text: "When did you last try doing something familiar in a completely new way? What made you choose that moment to experiment? We asked those questions when we began the project, and the answers led us in a direction we had never considered before.",
+    direction: "Give the two questions different natural endings, then let the answer build.",
+  },
+  {
+    id: "T034", style: "Celebratory", coverage: "Bright payoff",
+    text: "This is a wonderful moment! The first people to try our new design have already found uses we never imagined. Every early conversation helped us get here. Seeing it in somebody else's hands is exactly what we hoped for. Thank you for being part of it.",
+    direction: "Use a bright, full speaking voice with room for the warmth of the last sentence.",
+  },
+  {
+    id: "T035", style: "Inspired", coverage: "Quiet to energetic transition",
+    text: "Picture an ordinary idea that you mentioned to somebody over breakfast. A few hours later you have a first version you can look at together. Imagine all the things that could come from that conversation. What would you start with if you had the chance?",
+    direction: "Move from intimate storytelling into an open, energetic final question.",
+  },
+  {
+    id: "T036", style: "Anticipation", coverage: "Teaser to reveal",
+    text: "You have seen how we organized the first few steps, but there's another detail I'd like to show you. Keep an eye on the tiny marker as I change the setting. Watch the way it moves into position. And now the entire result is ready.",
+    direction: "Reserve energy for the reveal. Keep the transitions and final word connected.",
+  },
+];
 
-export const recordingPrompts = [...trainingPrompts, ...referencePrompts, ...expressionPrompts, ...longFormPrompts];
+export const evaluationPassages = [...longFormEvaluationPrompts, ...promoEvaluationPrompts];
+export const evaluationPrompts = [...sentenceEvaluationPrompts, ...evaluationPassages];
+
+export const recordingPrompts = [...trainingPrompts, ...professionalPrompts, ...referencePrompts, ...expressionPrompts, ...longFormPrompts, ...professionalPassages];

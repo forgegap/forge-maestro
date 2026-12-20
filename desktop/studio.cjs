@@ -385,7 +385,7 @@ class Studio extends EventEmitter {
   }
 
   setRecordingLevel({ projectId, level }) {
-    if (!['quick', 'balanced', 'quality'].includes(level)) {
+    if (!['quick', 'balanced', 'quality', 'professional'].includes(level)) {
       throw new Error('Choose a valid recording level.')
     }
     const project = this.#project(projectId)
@@ -520,6 +520,37 @@ class Studio extends EventEmitter {
     job.engine = engine
     job.stage = 'Checking local model files'
     this.#run(job, 'prepare', workDir, { engine, dataDir: this.dataDir, workDir })
+    return this.getState().jobs.find(({ id }) => id === job.id)
+  }
+
+  startRecordingExample({ text }) {
+    this.#requireEngine('kokoro')
+    const script = string(text, 'recording script', MAX_SCRIPT_CHARS)
+    const preparation = this.#state.jobs.find(({ kind, engine }) => kind === 'preparation' && engine === 'kokoro')
+    if (preparation?.state !== 'succeeded') throw new Error('Prepare Kokoro 82M before playing examples.')
+
+    const voice = 'af_heart'
+    const key = createHash('sha256').update(JSON.stringify(['kokoro-v1.0', voice, script])).digest('hex')
+    for (const job of this.#state.jobs) {
+      if (job.source !== 'recording-example' || job.exampleKey !== key) continue
+      if (ACTIVE.has(job.state)) return this.getState().jobs.find(({ id }) => id === job.id)
+      if (job.state !== 'succeeded') continue
+      try {
+        readWavDuration(fs.readFileSync(this.audioFile({ jobId: job.id })))
+        return this.getState().jobs.find(({ id }) => id === job.id)
+      } catch {
+        continue
+      }
+    }
+
+    const { job, workDir } = this.#prepareJob(undefined, 'synthesis')
+    job.engine = 'kokoro'
+    job.source = 'recording-example'
+    job.exampleKey = key
+    this.#run(job, 'synthesize', workDir, {
+      engine: 'kokoro', dataDir: this.dataDir, workDir,
+      model: { voice }, text: script, language: 'English',
+    })
     return this.getState().jobs.find(({ id }) => id === job.id)
   }
 

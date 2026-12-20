@@ -19,7 +19,7 @@ function timeRange(values: number[], lowerFactor: number, upperFactor: number): 
   }
 }
 
-function comparable(job: Job, kind: Job['kind'], engine: Engine, device: Device) {
+function comparable(job: Job, kind: Job['kind'], engine: NonNullable<Job['engine']>, device: Device) {
   return job.kind === kind && job.state === 'succeeded' && job.engine === engine &&
     job.timing?.platform === device.platform && job.timing.arch === device.arch
 }

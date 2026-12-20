@@ -80,7 +80,7 @@ export function NarrationControls({ value, onChange, disabled, hasReference }: {
         </label>
       </div>
       <div className="narration-footer">
-        <p id={id + '-energy-note'}>Energy adjusts pitch and presence.{hasReference && ' Choose a reference delivery for a specific tone.'}</p>
+        <p id={id + '-energy-note'}>Energy adjusts the overall pitch and presence of the rendered audio. {hasReference ? 'For natural expression, choose a saved delivery with the tone you want.' : 'Natural expression depends on your model and recorded delivery.'}</p>
         <button type="button" className="button button-ghost" disabled={!summary} onClick={() => onChange(undefined)}>
           Reset narration
         </button>

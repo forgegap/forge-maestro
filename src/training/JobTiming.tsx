@@ -30,7 +30,7 @@ export function JobTiming({ job, runtime, history = [] }: {
   const setupEstimate = runtime && gettingFiles ? estimatePreparationStep(job, runtime, history, now) : undefined
   const live = active ? estimateLiveStep(job, now) : undefined
   const workload = job.timing?.workload
-  const historical = active && !gettingFiles && runtime && workload && job.engine
+  const historical = active && !gettingFiles && runtime && workload && job.engine && job.engine !== 'kokoro'
     ? remaining(estimateTraining(job.engine, runtime, workload, history), elapsedTraining(job, now))
     : undefined
   const files = job.timing?.files

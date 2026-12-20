@@ -4,18 +4,20 @@ import {
   Check, ChevronDown, CircleHelp, Download, FileUp, FolderOpen, HardDrive, House, Library, MessagesSquare, Mic,
   Monitor, Moon, Plug, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
-import type { ChangeEvent, FormEvent, ReactNode } from 'react'
+import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react'
 import { availableEngines, engines, isIntelMac } from './catalog'
 import { MAX_SCRIPT_CHARS } from './contracts'
 import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
 import { IntegrationsPage } from './integrations/IntegrationsPage'
 import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
+import { RecordingExamplePreparation } from './setup/RecordingExamplePreparation'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import { MotionStep } from './ui/MotionStep'
 import { StudioInfo } from './ui/StudioInfo'
 import { SelectField } from './ui/SelectField'
+import { SidebarResize, useSidebarWidth } from './ui/SidebarResize'
 import { AuditionScenarios } from './voice/AuditionScenarios'
 import { DialogueEditor } from './voice/DialogueEditor'
 import { GenerationActivity, generationStatusText } from './voice/GenerationActivity'
@@ -24,7 +26,7 @@ import { VoiceLanguageField } from './voice/VoiceLanguageField'
 import { getScriptCueIssues, ScriptCues } from './voice/ScriptCues'
 import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
 import RecordingSession from './recording/RecordingSession'
-import { evaluationPrompts, promptsForLevel } from './recording/corpus'
+import { evaluationPrompts, longPromptsForLevel, promptsForLevel } from './recording/corpus'
 import { JobTiming, TrainingOptions } from './training/JobTiming'
 import { formatElapsed } from './training/job-timing'
 
@@ -243,6 +245,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
             <div className="job-list">
               <DeviceReadinessPanel {...device} />
               <ModelPreparation engine={engine} jobs={jobs} device={device} runtime={runtime} run={run} />
+              <RecordingExamplePreparation jobs={jobs} />
             </div>
             <button className="button button-primary setup-continue" disabled={device.checking} onClick={() => setStep(3)}>Continue <ArrowRight size={17} /></button>
           </>}
@@ -489,6 +492,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [epochs, setEpochs] = useState<number>()
   const [dark, setDark] = useState(() => localStorage.getItem('maestro-theme') === 'dark')
+  const [sidebarWidth, resizeSidebar] = useSidebarWidth()
   const onError = useRef((cause: unknown) => setError(message(cause))).current
 
   async function refresh() {
@@ -551,7 +555,9 @@ export default function App() {
   const selectedModel = models.find(model => model.id === modelId) ?? models[0]
   const projectModels = models.filter(model => model.projectId === project?.id)
   const samples = project?.clips.filter(clip => !/^T\d/i.test(clip.id)) ?? []
-  const plan = promptsForLevel(project?.recordingLevel ?? 'balanced')
+  const level = project?.recordingLevel ?? 'balanced'
+  const professional = level === 'professional'
+  const plan = [...promptsForLevel(level), ...(professional ? longPromptsForLevel(level) : [])]
   const guidedCount = plan.filter(prompt => samples.some(clip => clip.id === prompt.id)).length
   const importedCount = samples.filter(clip => clip.id.startsWith('I-')).length
   const recordedMs = samples.reduce((sum, clip) => sum + clip.durationMs, 0)
@@ -588,8 +594,8 @@ export default function App() {
     setBusy(false)
   }
 
-  return <div className="shell">
-    <aside className="sidebar">
+  return <div className="shell" style={sidebarWidth ? { '--sidebar-preference': `${sidebarWidth}px` } as CSSProperties : undefined}>
+    <aside className="sidebar" id="studio-sidebar">
       <div className="sidebar-top drag"><Logo /></div>
       <div className="sidebar-content">
         {project && <label className="project-picker">
@@ -607,10 +613,11 @@ export default function App() {
         <span className="local-status"><i /> Local storage</span>
         <button className="icon-button" title={dark ? 'Use light theme' : 'Use dark theme'} aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
       </footer>
+      <SidebarResize onResize={resizeSidebar} />
     </aside>
     <div className="workspace">
       <header className="workspace-top drag"><div className="title-line">{currentSection?.title}<StudioInfo topic={currentSection?.help ?? 'setup'} /></div><span>{backgroundPreparation?.engine
-        ? <><Download size={15} /> Preparing {engines[backgroundPreparation.engine].name}</>
+        ? <><Download size={15} /> Preparing {backgroundPreparation.engine === 'kokoro' ? 'Kokoro 82M' : engines[backgroundPreparation.engine].name}</>
         : <><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</>}</span></header>
       <main className="workspace-content">
         {error && <div className="alert" role="alert"><CircleHelp size={18} /><span>{error}</span><button className="icon-button" aria-label="Dismiss message" onClick={() => setError('')}><X size={16} /></button></div>}
@@ -632,19 +639,19 @@ export default function App() {
               <p>Record your voice, train a checkpoint and hear it read your own text.</p>
               <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {samples.length ? 'Continue recording' : 'Start recording'}</button>
                 <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> Train model</button>
-                {project.recordingLevel === 'quality' && <button className="button button-ghost" onClick={() => go('record', 'long')}>Continue long reads <ArrowRight size={16} /></button>}
+                {(level === 'quality' || professional) && <button className="button button-ghost" onClick={() => go('record', 'long')}>Continue long reads <ArrowRight size={16} /></button>}
                 {projectModels.length > 0 && <button className="button button-ghost" onClick={() => go('record', 'evaluation')}>Record a listening test</button>}
               </div>
             </div>
             <Waveform className="hero-wave" />
           </section>
           <div className="overview-grid">
-            <section className="card metric-card"><span className="section-icon"><Mic size={22} /></span><div><h2>Recordings</h2><p>{guidedCount} of {plan.length} planned lines{importedCount > 0 ? ' · ' + importedCount + ' imported' : ''} · {duration(recordedMs)} of audio</p></div><progress max={plan.length} value={guidedCount} aria-label="Planned lines recorded" /></section>
+            <section className="card metric-card"><span className="section-icon"><Mic size={22} /></span><div><h2>Recordings</h2><p>{guidedCount} of {plan.length} planned {professional ? "prompts" : "lines"}{importedCount > 0 ? ' · ' + importedCount + ' imported' : ''} · {duration(recordedMs)}{professional && engine ? ` / ${duration(engine.recording.targetMs[level])}` : ""} of audio</p></div><progress max={plan.length} value={guidedCount} aria-label="Planned prompts recorded" /></section>
             <section className="card metric-card"><span className="section-icon"><Sparkles size={22} /></span><div><h2>{engine.name}</h2><p>{engine.variant} · {engine.license}</p></div><span className="pill">{engine.build}</span></section>
           </div>
           {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
         </>}
-        {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry}
+        {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry} jobs={state.jobs}
           canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} />}
         {page === 'train' && project && engine && <>
           <div className="page-title"><h1>Training</h1><p>Build a reusable voice checkpoint for {project.name}.</p></div>
