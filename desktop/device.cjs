@@ -151,7 +151,8 @@ function limitsFor(engine, device, assets, trainingMode) {
   const installationHeadroom = !cachedRuntime && device.platform !== 'darwin' ? 5 : 0
   const weights = cachedWeights ? noAdditionalSpace : settings.weights
   const finetuning = trainingMode === 'finetune'
-  const memory = finetuning ? [32, 64] : settings.memory
+  const appleSilicon = device.platform === 'darwin' && device.arch === 'arm64'
+  const memory = finetuning ? (appleSilicon ? [64, 64] : [32, 64]) : settings.memory
   const work = finetuning ? [5, 20] : settings.work
   return {
     minimumMemoryBytes: memory[0] * GiB,
@@ -190,8 +191,14 @@ function buildDeviceReadinessReport(engine, device, assets, mode) {
     add('memory', 'recommendation', `${capacity} Allow ${limits.recommendedMemoryBytes / GiB} GiB if possible.`)
   }
   if (trainingMode === 'finetune') {
-    if (device.accelerator !== 'nvidia-detected' || !device.nvidia) {
-      add('voxcpm2-cuda', 'blocker', 'VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU. Reference cloning remains available on this computer.')
+    if (device.platform === 'darwin' && device.arch === 'arm64') {
+      if (device.totalMemoryBytes < 64 * GiB) {
+        add('voxcpm2-mps-memory', 'blocker', 'Experimental VoxCPM2 fine-tuning on Apple Silicon needs at least 64 GiB unified memory. Reference cloning remains available.')
+      } else {
+        add('voxcpm2-mps', 'recommendation', 'Apple Silicon fine-tuning is experimental and can be slow. Start with a short training set before trying the Professional plan.')
+      }
+    } else if (device.accelerator !== 'nvidia-detected' || !device.nvidia) {
+      add('voxcpm2-cuda', 'blocker', 'VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU or a high-memory Apple Silicon Mac. Reference cloning remains available.')
     } else if (device.nvidia.memoryBytes !== null && device.nvidia.memoryBytes < 20 * GiB) {
       add('voxcpm2-vram', 'blocker', 'VoxCPM2 fine-tuning needs about 20 GiB of GPU memory. Use a GPU with at least 24 GiB VRAM or choose reference cloning.')
     } else {

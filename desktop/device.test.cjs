@@ -70,7 +70,7 @@ test('probes the storage volume and detects a prepared runtime without assuming 
   assert.equal(report.limits.cachedWeights, false)
 })
 
-test('VoxCPM2 reference cloning runs on Apple Silicon while LoRA requires a CUDA GPU', () => {
+test('VoxCPM2 reference cloning and fine-tuning have mode-specific hardware guidance', () => {
   const assets = { cachedRuntime: true, cachedWeights: true }
   const ready = { ...mac, freeDiskBytes: 64 * GiB }
   const clone = buildDeviceReadinessReport('voxcpm2', ready, assets)
@@ -82,7 +82,12 @@ test('VoxCPM2 reference cloning runs on Apple Silicon while LoRA requires a CUDA
   const fineTune = buildDeviceReadinessReport('voxcpm2', ready, assets, 'finetune')
   assert.equal(fineTune.trainingMode, 'finetune')
   assert.equal(fineTune.ready, false)
-  assert.ok(fineTune.issues.some(({ id, severity }) => id === 'voxcpm2-cuda' && severity === 'blocker'))
+  assert.ok(fineTune.issues.some(({ id, severity }) => id === 'voxcpm2-mps-memory' && severity === 'blocker'))
+  const highMemoryMac = { ...ready, totalMemoryBytes: 64 * GiB }
+  const macFineTune = buildDeviceReadinessReport('voxcpm2', highMemoryMac, assets, 'finetune')
+  assert.equal(macFineTune.ready, true)
+  assert.equal(macFineTune.limits.minimumMemoryBytes, 64 * GiB)
+  assert.ok(macFineTune.issues.some(({ id }) => id === 'voxcpm2-mps'))
 
   const nvidia = { ...ready, arch: 'x64', platform: 'win32', accelerator: 'nvidia-detected',
     totalMemoryBytes: 64 * GiB, nvidia: { name: 'NVIDIA GPU', memoryBytes: 24 * GiB } }

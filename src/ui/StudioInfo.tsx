@@ -20,7 +20,7 @@ const topics = {
     icon: AudioLines,
     summary: 'VoxCPM2 clones voices with text-controlled delivery. Qwen3-TTS trains a named voice. GPT-SoVITS and F5-TTS use reference takes.',
     detailLabel: 'Where you can train',
-    detail: 'VoxCPM2 needs a powerful computer. Clone with at least 16 GB memory or fine-tune with an NVIDIA CUDA GPU with around 20 GB VRAM.',
+    detail: 'VoxCPM2 needs a powerful computer. Clone with 16 GB of memory (32 GB recommended). Fine-tune with 20 GB NVIDIA VRAM or 64 GB Apple Silicon memory (experimental).',
   },
   setup: {
     label: 'voice projects',

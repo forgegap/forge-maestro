@@ -166,10 +166,18 @@ class VoxCPM2Test(unittest.TestCase):
             self.assertEqual(voice.generate.call_args.kwargs["text"], "(Excited)Welcome!")
             self.assertIn("reference_wav_path", voice.generate.call_args.kwargs)
 
-    def test_finetuning_requires_cuda_and_chooses_largest_device(self):
+    def test_finetuning_chooses_largest_cuda_device_or_high_memory_mps(self):
         cuda = SimpleNamespace(is_available=lambda: False)
+        mps = SimpleNamespace(is_available=lambda: False)
+        torch = SimpleNamespace(cuda=cuda, backends=SimpleNamespace(mps=mps))
         with self.assertRaisesRegex(RuntimeError, "NVIDIA CUDA"):
-            training_device_env(SimpleNamespace(cuda=cuda))
+            training_device_env(torch)
+        mps.is_available = lambda: True
+        with patch("voxcpm2.sys.platform", "darwin"), patch("voxcpm2.os.sysconf", side_effect=[32 * 1024**3 // 4096, 4096]):
+            with self.assertRaisesRegex(RuntimeError, "64 GB"):
+                training_device_env(torch)
+        with patch("voxcpm2.sys.platform", "darwin"), patch("voxcpm2.os.sysconf", side_effect=[64 * 1024**3 // 4096, 4096]):
+            self.assertEqual(training_device_env(torch), {})
         cuda.is_available = lambda: True
         cuda.device_count = lambda: 2
         cuda.get_device_properties = lambda index: SimpleNamespace(total_memory=[12 * 1024**3, MIN_CUDA_BYTES][index])

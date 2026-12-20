@@ -23,6 +23,7 @@ VOXCPM_FILES = [
 LORA_FILES = ("lora_weights.safetensors", "lora_config.json")
 MIN_CUDA_BYTES = 20 * 1024**3
 MIN_PLAYBACK_CUDA_BYTES = 8 * 1024**3
+MIN_MPS_TRAIN_MEMORY = 64 * 1024**3
 REFERENCE_SECONDS = 10
 SAMPLE_RATE = 16_000
 
@@ -131,14 +132,19 @@ def playback_device(torch):
 
 
 def training_device_env(torch):
-    if not torch.cuda.is_available():
-        raise RuntimeError("VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU with at least 20 GB VRAM. Choose reference cloning instead.")
-    index = largest_cuda_device(torch)
-    if torch.cuda.get_device_properties(index).total_memory < MIN_CUDA_BYTES:
-        raise RuntimeError("VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU with at least 20 GB VRAM. Choose reference cloning instead.")
-    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
-    device = visible.split(",")[index].strip() if visible else str(index)
-    return {"CUDA_VISIBLE_DEVICES": device}
+    if torch.cuda.is_available():
+        index = largest_cuda_device(torch)
+        if torch.cuda.get_device_properties(index).total_memory < MIN_CUDA_BYTES:
+            raise RuntimeError("VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU with at least 20 GB VRAM. Choose reference cloning instead.")
+        visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+        device = visible.split(",")[index].strip() if visible else str(index)
+        return {"CUDA_VISIBLE_DEVICES": device}
+    if sys.platform == "darwin" and torch.backends.mps.is_available():
+        memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        if memory < MIN_MPS_TRAIN_MEMORY:
+            raise RuntimeError("Experimental VoxCPM2 fine-tuning on Apple Silicon needs at least 64 GB of unified memory.")
+        return {}
+    raise RuntimeError("VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU with at least 20 GB VRAM or Apple Silicon with at least 64 GB of unified memory. Choose reference cloning instead.")
 
 
 def training_config(base, manifest, staging, count, epochs):

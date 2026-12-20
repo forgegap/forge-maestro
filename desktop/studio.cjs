@@ -600,8 +600,8 @@ class Studio extends EventEmitter {
     const project = this.#project(projectId)
     this.#requireEngine(project.engine)
     const trainingMode = trainingModeFor(project.engine, mode)
-    if (trainingMode === 'finetune' && this.runtime.platform === 'darwin') {
-      throw new Error('VoxCPM2 fine-tuning requires an NVIDIA CUDA GPU. Choose reference cloning on a Mac.')
+    if (trainingMode === 'finetune' && this.runtime.platform === 'darwin' && os.totalmem() < 64 * 1024 ** 3) {
+      throw new Error('Experimental VoxCPM2 fine-tuning on Apple Silicon needs at least 64 GiB unified memory.')
     }
     if (trainingMode === 'clone') epochs = 1
     if (!Number.isInteger(epochs) || epochs < 1 || epochs > 1000) throw new Error('Choose between 1 and 1,000 epochs.')
