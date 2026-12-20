@@ -31,7 +31,7 @@ The smoke test uses an isolated library and checks that the desktop app starts a
 
 Fork the repository and open pull requests against `main`. All external workflow runs require maintainer approval before CI starts. Review the PR head commit, workflow changes, dependency changes and scripts before approving a run. The `PR validation` check must pass and review conversations must be resolved before merging. Maintainers can merge their own PRs.
 
-Desktop CI runs on `pull_request`, `push` and `workflow_dispatch` events. External pull requests run Linux type checking, tests and a renderer build. Desktop packages are built for same-repo PRs, pushes to `main` or `v*` tags and manual runs. Release signing runs manually from `main`. Package artifacts expire after 3 days for PRs, 7 days for pushes to `main` and 14 days for tag or manual builds.
+Only the Desktop CI workflow accepts pull request events. External and automated dependency PRs run Linux type checking, tests and a renderer build. Desktop packages are built for same-repo non-bot PRs, pushes to `main` or `v*` tags and manual runs. Repository admins and maintainers can run release signing manually from `main`. Package artifacts expire after 3 days for PRs, 7 days for pushes to `main` and 14 days for tag or manual builds.
 
 ## Report a bug
 
