@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, screen, session, shell } = require('electron')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -9,6 +9,7 @@ const { AUDIO_FORMATS, exportAudio } = require('./audio-export.cjs')
 const { createSoundReview } = require('./sound-review.cjs')
 const { McpBridge } = require('./mcp-bridge.cjs')
 const { installMcpClient, mcpConfigText } = require('./mcp-clients.cjs')
+const { restoreWindowPlacement, rememberWindowPlacement } = require('./window-placement.cjs')
 
 const smoke = process.env.MAESTRO_SMOKE === '1'
 const index = path.join(__dirname, '..', 'dist', 'index.html')
@@ -148,13 +149,14 @@ function configurePermissions(renderer) {
 }
 
 async function createWindow(renderer) {
+  const placementFile = path.join(app.getPath('userData'), 'window-placement.json')
+  const { bounds, minWidth, minHeight, maximized } = restoreWindowPlacement(placementFile, screen)
   const nextWindow = new BrowserWindow({
     title: 'ForgeMaestro',
-    width: 1360,
-    height: 900,
-    minWidth: 780,
-    minHeight: 600,
-    show: !smoke,
+    ...bounds,
+    minWidth,
+    minHeight,
+    show: !smoke && !maximized,
     backgroundColor: '#f2f2f5',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: {
@@ -168,6 +170,7 @@ async function createWindow(renderer) {
     },
   })
   window = nextWindow
+  if (!smoke) rememberWindowPlacement(nextWindow, placementFile)
   nextWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const blockNavigation = (event, url) => {
     if (!trustedDocument(event.url ?? url, renderer)) event.preventDefault()
@@ -183,6 +186,7 @@ async function createWindow(renderer) {
   })
 
   await nextWindow.loadURL(renderer.href)
+  if (!smoke && maximized && !nextWindow.isDestroyed()) nextWindow.maximize()
   if (smoke) {
     const ready = await nextWindow.webContents.executeJavaScript(`
       Promise.resolve(window.maestro?.getState()).then((state) =>
