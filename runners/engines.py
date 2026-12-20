@@ -606,7 +606,10 @@ def prepare_assets(request):
     cache, _ = roots(request)
     engine = request["engine"]
     source = source_for(request)
-    if engine == "qwen":
+    if engine == "voxcpm2":
+        from voxcpm2 import voxcpm_weights
+        voxcpm_weights(request)
+    elif engine == "qwen":
         qwen_weights(request)
     elif engine == "gpt-sovits":
         gpt_environment(source, gpt_weights(request))
@@ -660,7 +663,10 @@ def execute(action, request):
     if action == "prepare":
         prepare_assets(request)
         return {"prepared": True}
+    from voxcpm2 import voxcpm_train, voxcpm_synthesize
+
     handlers = {
+        "voxcpm2": (voxcpm_train, voxcpm_synthesize),
         "qwen": (qwen_train, qwen_synthesize),
         "gpt-sovits": (gpt_train, gpt_synthesize),
         "f5": (f5_train, f5_synthesize),

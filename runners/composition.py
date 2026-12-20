@@ -18,6 +18,7 @@ PAUSE_FRAMES = SAMPLE_RATE * 400 // 1000
 MAX_PCM_BYTES = 192 * 1024 * 1024 - 44
 
 MODEL_ARTIFACTS = {
+    "voxcpm2": {},
     "qwen": {"checkpoint": "directory"},
     "gpt-sovits": {"acoustic": "file", "semantic": "file"},
     "f5": {"checkpoint": "file", "vocabulary": "file"},
