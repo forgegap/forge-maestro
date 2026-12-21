@@ -1,39 +1,52 @@
 # macOS release signing
 
-ForgeMaestro builds separate Apple silicon (arm64) and Intel (x64) DMGs. Use the Mustro, Inc Apple Developer team to sign each image. Desktop CI also builds Windows packages.
+ForgeMaestro distributes Developer ID-signed, notarized Apple Silicon (arm64) and Intel (x64) DMGs. Signing runs only when an administrator or maintainer manually dispatches the protected `main` workflow. Public pull requests and ordinary CI builds cannot access signing credentials.
 
-## Configure the Mustro team
+## Configure the signing environment
 
-1. In the Mustro, Inc Apple Developer account, the Account Holder creates a **Developer ID Application** certificate from a certificate signing request generated on the signing Mac. Download and import the `.cer` on the same Mac to pair it with the private key. Export the paired identity from Keychain Access as a password-protected `.p12`. [Apple Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
-2. In App Store Connect **Users and Access → Integrations → App Store Connect API**, create a dedicated **Team Key** for notarization with the Developer role. The team’s Account Holder can request API access if necessary. Record its Key ID and Issuer ID and download the `.p8` once. [Apple team API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api)
-3. Add the credentials to the GitHub `macos-signing` environment. Its deployment branch policy allows only `main`. Enter credentials in the environment settings or pipe them directly to `gh secret set`.
+Create a dedicated Developer ID Application certificate in the Mustro, Inc Apple Developer team. Generate its CSR on a trusted Mac, import the issued certificate into Keychain and export the paired identity as a password-protected `.p12`. Create a dedicated App Store Connect Team API key with the Developer role for notarization. Keep the `.p8` private and revoke unused keys. [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) · [Team API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api)
+
+Configure the [macos-signing environment](https://github.com/forgegap/forge-maestro/settings/environments) on GitHub. It permits only `main`.
 
 | Environment secret | Value |
 | --- | --- |
-| `APPLE_DEVELOPER_ID_P12` | Base64-encoded, password-protected Developer ID Application `.p12` |
-| `APPLE_DEVELOPER_ID_P12_PASSWORD` | Password chosen when exporting the `.p12` |
+| `APPLE_DEVELOPER_ID_P12` | Base64-encoded, password-protected `.p12` |
+| `APPLE_DEVELOPER_ID_P12_PASSWORD` | Export password |
 | `APPLE_NOTARY_KEY` | Full contents of the notarization Team Key `.p8` |
 
 | Environment variable | Value |
 | --- | --- |
-| `APPLE_TEAM_ID` | Mustro, Inc’s 10-character Apple Developer Team ID |
+| `APPLE_TEAM_ID` | 10-character Apple Developer Team ID |
 | `APPLE_NOTARY_KEY_ID` | App Store Connect Team Key ID |
 | `APPLE_NOTARY_ISSUER_ID` | App Store Connect Issuer ID |
 
-## Sign on a Mac with the installed identity
+Use GitHub's environment settings or pipe secret files directly to `gh secret set --env macos-signing`. Keep private key material out of the repository, logs, release assets and chat.
 
-The signing script can use the Developer ID identity in the Mac’s Keychain and a notarization profile stored by `xcrun notarytool store-credentials`. Run `pnpm build` from the release checkout. For each target, set `arch` to `arm64` or `x64`, then run these commands with `APPLE_TEAM_ID` and `APPLE_NOTARY_PROFILE` set.
+## Prepare and sign a release
+
+1. Bump `package.json` to the next version through a pull request. Wait for Desktop builds and CodeQL to pass on the merged `main` commit.
+2. Create a signed annotated `v<version>` tag at that exact commit (for example, `git tag -s v0.6.1 <sha> -m 'ForgeMaestro v0.6.1'`), then push the tag. Only maintainers and admins can create release tags. Use a new version for each publication.
+3. Run the signing preflight from `main`. `validate_only=true` checks the release source and configured credential names, without accessing Apple secret values or signing anything. The tag is optional for this check.
+4. Run **Sign macOS release** from `main` with `release_tag` set to the signed tag and `validate_only=false`. Both architecture jobs sign with Developer ID, notarize and staple the DMG, verify Gatekeeper and the mounted app, test the packaged app and MCP, and upload SHA-256 checksums.
 
 ```sh
+gh workflow run macos-release.yml --ref main -f validate_only=true
+gh workflow run macos-release.yml --ref main -f validate_only=false -f release_tag=v0.6.1
+```
+
+## Publish verified artifacts
+
+Download both signed DMGs with their matching checksum files. Use Windows packages from Desktop builds for the same commit. Test on a clean Mac of each architecture, including microphone capture and voice runtime setup. Rename the assets to the stable download names and recompute the combined `SHA256SUMS` manifest.
+
+Create a draft GitHub release for the existing tag, attach all verified assets, then publish once. GitHub immutable releases lock the tag and assets after publication and generate a release attestation. [Immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) · [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+
+## Local signing
+
+A trusted Mac with the installed Developer ID identity and an `APPLE_NOTARY_PROFILE` stored using `xcrun notarytool store-credentials` can sign locally. Set `APPLE_TEAM_ID` and `APPLE_NOTARY_PROFILE`, build the renderer, and sign one architecture at a time from the same tested release checkout.
+
+```sh
+pnpm build
 node scripts/stage-uv.mjs "darwin-$arch"
 bash scripts/sign-macos-release.sh "$arch"
 node scripts/verify-package-notices.mjs --dmg-only --arch "$arch"
 ```
-
-Build one architecture at a time because staging replaces the bundled copy of uv. Use an Intel Mac or Rosetta when running the x64 smoke tests locally. [Apple’s notarization credentials workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
-
-## Build and verify
-
-Run **Sign macOS release** from `main` after the desktop checks pass for the release commit. Each job signs the app and image, submits the final image for notarization, staples the ticket and verifies the exact disk image plus its mounted app and bundled `uv`. It checks app launch, MCP and notices on a runner with the corresponding architecture before uploading a signed artifact.
-
-Test each candidate on a clean Mac of the intended architecture, including microphone capture and first-run voice runtime setup. Compare each uploaded DMG to its job’s checksum. Use `ForgeMaestro-mac-arm64.dmg` for Apple silicon and `ForgeMaestro-mac-x64.dmg` for Intel. Use Windows assets from Desktop builds for the same commit and generate a fresh checksum manifest after naming the assets. [Apple’s distribution test guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution?changes=_3)
