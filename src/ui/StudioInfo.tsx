@@ -98,7 +98,7 @@ const topics = {
     label: 'voice audition samples',
     title: 'Try different readings',
     icon: Headphones,
-    summary: 'Choose a sample to load its text into the script. Generate it to hear how your trained voice handles that kind of reading.',
+    summary: 'Play a sample to check your voice.',
     detailLabel: 'What to listen for',
     detail: 'Check pacing, clarity and names. Try the same sample with another voice, saved delivery or VoxCPM2 delivery instruction.',
   },

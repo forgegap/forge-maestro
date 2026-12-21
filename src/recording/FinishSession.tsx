@@ -197,7 +197,7 @@ export function FinishSession({
             Back to recording
           </button>
           <h1 id={headingId} ref={heading} tabIndex={-1}>Review recordings</h1>
-          <p>Compare original and enhanced takes, choose training audio and check for recording issues.</p>
+          <p>Choose your training audio and check for recording issues.</p>
           {pending > 0 && <p className="rec-review-notice" role="status">Removing noise from {pending} {pending === 1 ? "take" : "takes"}…</p>}
         </div>
         <button type="button" className="button button-primary" onClick={onFinish}>
@@ -209,7 +209,7 @@ export function FinishSession({
         <section className="rec-review-check" aria-label="Take quality check">
           <div>
             <h2>Take quality</h2>
-            <p>Get an estimate for each take based on recording levels and noise.</p>
+            <p>Check recording levels and noise.</p>
             {scan.notice && <p className="rec-review-notice" role="status">{scan.notice}</p>}
             {checking && <p className="rec-review-notice">Checked {scan.checked} of {scan.total} takes</p>}
             {scan.status === "complete" && <p className="rec-review-notice" role="status">
@@ -228,7 +228,7 @@ export function FinishSession({
           <section className="rec-review-check" aria-label="Background sounds check">
             <div>
               <h2>Background sounds</h2>
-              <p>Look for possible clicks, car horns and animal sounds. The first check downloads a sound model and runtime. Your audio stays on this device.</p>
+              <p>Check for clicks, horns and animal sounds. First use downloads a local sound model.</p>
               {soundScan?.notice && <p className="rec-review-notice" role="status">{soundScan.notice}</p>}
             </div>
             <button

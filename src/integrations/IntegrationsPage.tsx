@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Bot, CodeXml, Copy, Download, Monitor, Plug, ShieldCheck, Terminal } from 'lucide-react'
+import { ArrowRight, Bot, ChevronDown, CodeXml, Copy, Download, Monitor, Plug, ShieldCheck, Terminal } from 'lucide-react'
 import type { McpClient, McpStatus } from '../contracts'
 import './integrations.css'
 
 const clients = [
-  { id: 'codex', name: 'Codex', detail: 'Codex app, editor extension and CLI', icon: CodeXml },
-  { id: 'claude-desktop', name: 'Claude Desktop', detail: 'Includes local sessions in the Code tab', icon: Monitor },
-  { id: 'claude-code', name: 'Claude Code CLI', detail: 'For the Claude Code profile you use in your terminal', icon: Terminal },
-  { id: 'grok-build', name: 'Grok Build', detail: 'Agents Window and terminal', icon: Bot },
-  { id: 'other', name: 'Other MCP clients', detail: 'Connect with a local stdio configuration', icon: Plug },
+  { id: 'codex', name: 'Codex', detail: 'App, editor and CLI', icon: CodeXml },
+  { id: 'claude-desktop', name: 'Claude Desktop', detail: 'Local Code tab sessions', icon: Monitor },
+  { id: 'claude-code', name: 'Claude Code CLI', detail: 'Terminal profile', icon: Terminal },
+  { id: 'grok-build', name: 'Grok Build', detail: 'Agents Window and CLI', icon: Bot },
+  { id: 'other', name: 'Other MCP clients', detail: 'Manual stdio setup', icon: Plug },
 ] as const
 
 type Action = 'install' | 'copy'
@@ -91,7 +91,7 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
   return <div className="mcp-page">
     <div className="page-title">
       <h1 ref={heading} tabIndex={-1}>Integrations</h1>
-      <p>Let your coding assistant generate speech with your trained voices.</p>
+      <p>Use your voices in connected AI clients.</p>
     </div>
     <section className="card mcp-card" aria-labelledby="mcp-access-title">
       <div className="mcp-access">
@@ -99,7 +99,7 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
           <span className="section-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
           <div>
             <h2 id="mcp-access-title">Local MCP access</h2>
-            <p id="mcp-access-description">Keep ForgeMaestro open while your client generates speech. Audio saves as a WAV on this device.</p>
+            <p id="mcp-access-description">Keep ForgeMaestro open during generation. Audio saves locally.</p>
           </div>
         </div>
         {accessError && !status ? <button type="button" className="button button-secondary"
@@ -121,8 +121,8 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
       <div className="mcp-section-heading">
         <h2 id="mcp-clients-title">Connect a client</h2>
         <p className="muted">{enabled
-          ? 'Install ForgeMaestro in your client or copy its setup for manual configuration.'
-          : 'Turn on local MCP access before installing ForgeMaestro in a client.'}</p>
+          ? 'Install or copy the client configuration.'
+          : 'Enable local MCP access to install.'}</p>
       </div>
       <ul className="mcp-client-list" role="list">
         {clients.map(({ id, name, detail, icon: Icon }) => {
@@ -152,22 +152,23 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
       </ul>
     </section>
 
-    <section className="card mcp-card" aria-labelledby="mcp-generate-title">
-      <div className="mcp-section-heading">
-        <h2 id="mcp-generate-title">Generate speech from your client</h2>
-        <p className="muted">Start a new client session or reload its MCP tools after setup.</p>
-      </div>
-      {!hasVoices && <div className="mcp-voice-empty">
-        <p className="muted">Train a voice before generating speech.</p>
+    {!hasVoices && <section className="card compact-section" aria-label="Voice availability">
+      <div className="mcp-voice-empty"><p className="muted">Train a voice to generate speech.</p>
         <button type="button" className="button button-ghost" onClick={onTrain}>
           {hasProject ? 'Open training' : 'Create a voice project'} <ArrowRight size={16} aria-hidden="true" />
         </button>
-      </div>}
-      <ol className="mcp-steps">
-        <li>Find a trained voice with <code>list_voices</code>.</li>
-        <li>Send text and the voice ID to <code>generate_speech</code> to start a job.</li>
-        <li>Pass the job ID to <code>get_speech</code> to check progress and get the local WAV path.</li>
-      </ol>
-    </section>
+      </div>
+    </section>}
+    <details className="card compact-disclosure">
+      <summary><span>Client commands</span><ChevronDown size={16} aria-hidden="true" /></summary>
+      <div className="compact-disclosure-body mcp-command-help">
+        <p className="muted">Start a new client session or reload MCP tools after setup.</p>
+        <ol className="mcp-steps">
+          <li>Find a voice with <code>list_voices</code>.</li>
+          <li>Send text and its voice ID to <code>generate_speech</code>.</li>
+          <li>Use <code>get_speech</code> with the job ID to find the local WAV file.</li>
+        </ol>
+      </div>
+    </details>
   </div>
 }

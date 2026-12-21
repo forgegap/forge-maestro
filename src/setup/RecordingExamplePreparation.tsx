@@ -48,19 +48,19 @@ export function RecordingExamplePreparation({ jobs, compact = false, disabled = 
       <span className="section-icon"><Headphones size={21} /></span>
       <div><h2>Recording examples (optional)</h2><p>Hear each script in a preset voice before you record.</p></div>
     </div>}
-    {ready ? <p className="success-note" role="status"><Check size={16} /> Kokoro 82M is ready.</p> : <>
-      <p className="muted">{compact ? 'Prepare Kokoro 82M once to hear script examples.' : 'Each example is generated locally and saved the first time you play it. Allow about 350 MB for model files, plus audio tools.'}</p>
+    {ready ? <p className="success-note" role="status"><Check size={16} /> Examples ready.</p> : <>
+      <p className="muted">{compact ? 'Download Kokoro 82M for US English examples. Keep your own accent.' : 'Download Kokoro 82M for pronunciation examples. About 350 MB, plus audio tools.'}</p>
       {preparing && latest ? <>
         <p className="muted" role="status">{latest.stage}</p>
         <progress max={1} value={latest.progress ?? undefined} aria-label="Kokoro preparation progress" />
         <button type="button" className="button button-secondary" onClick={() => void cancel()}>
-          <Square size={15} aria-hidden="true" /> Cancel preparation
+          <Square size={15} aria-hidden="true" /> Cancel download
         </button>
       </> : <button type="button" className="button button-secondary"
         disabled={disabled || starting || jobs.some(isActive)} onClick={() => void prepare()}>
-        <Download size={16} aria-hidden="true" /> {starting ? 'Starting…' : latest?.state === 'failed' ? 'Retry Kokoro download' : 'Prepare Kokoro 82M'}
+        <Download size={16} aria-hidden="true" /> {starting ? 'Starting…' : latest?.state === 'failed' ? 'Retry download' : 'Download examples'}
       </button>}
-      {!preparing && jobs.some(isActive) && <p className="muted">Finish the current job to prepare examples.</p>}
+      {!preparing && jobs.some(isActive) && <p className="muted">Available when the current job finishes.</p>}
     </>}
     {(error || latest?.state === 'failed') && <p className="error" role="alert">{error || latest?.error}</p>}
   </section>

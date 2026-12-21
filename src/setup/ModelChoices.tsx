@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ArrowRight, AudioLines, BookOpen, ChevronDown, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { availableEngines, defaultEngine, engines, isIntelMac, isSupported } from '../catalog'
 import type { Engine, Studio, Use } from '../contracts'
 import type { DeviceReadinessReport } from '../device/DeviceReadiness'
@@ -11,15 +11,15 @@ type DeviceReports = Partial<Record<Engine, DeviceReadinessReport | null>>
 const choices = {
   voxcpm2: {
     title: 'Expressive voice cloning',
-    reason: 'Clone voices with text-directed emotion. 32 GB RAM recommended (16 GB minimum). LoRA needs 20 GB NVIDIA VRAM or 64 GB Apple Silicon memory (experimental).',
+    reason: 'Guide delivery and emotion with text.',
     icon: Sparkles,
     setup: 'Time varies',
     weights: 'Time varies',
     cpu: 'Time varies',
   },
   qwen: {
-    title: 'Great for everyday use',
-    reason: 'Train a voice that can read new text without a reference recording.',
+    title: 'Everyday voice training',
+    reason: 'Generate speech without a reference take.',
     icon: AudioLines,
     setup: '5 to 25 min',
     weights: '3 to 15 min',
@@ -28,8 +28,8 @@ const choices = {
     cuda: '5 to 20 min',
   },
   'gpt-sovits': {
-    title: 'Switch delivery with ease',
-    reason: 'Choose a reference take each time you want to change how a line sounds.',
+    title: 'Flexible delivery',
+    reason: 'Switch delivery with a reference take.',
     icon: SlidersHorizontal,
     setup: '10 to 35 min',
     weights: '5 to 20 min',
@@ -37,16 +37,16 @@ const choices = {
     cuda: '5 to 25 min',
   },
   f5: {
-    title: 'Expressive personal narration',
-    reason: 'Use a reference take to guide the pace and tone of a longer read.',
+    title: 'Expressive narration',
+    reason: 'Guide narration with a reference take.',
     icon: BookOpen,
     setup: '10 to 35 min',
     weights: '5 to 20 min',
     cpu: '25 to 90 min',
   },
   csm: {
-    title: 'Natural conversational delivery',
-    reason: 'Use a reference take to guide dialogue and back-and-forth speech.',
+    title: 'Conversational delivery',
+    reason: 'Guide dialogue with a reference take.',
     icon: MessagesSquare,
     setup: '5 to 25 min',
     weights: '3 to 15 min',
@@ -123,53 +123,62 @@ export function ModelChoices({ use, runtime, onSelect }: {
   const lowMemory = voxReport !== undefined && voxReport !== null && voxReport.device.totalMemoryBytes < 16 * 1024 ** 3
   const recommended = defaultEngine(runtime) === 'voxcpm2' && voxReport?.ready !== false && !lowMemory ? 'voxcpm2' : 'qwen'
 
+  const alternatives = availableEngines(use).filter(engine => engine !== recommended)
+
+  function renderChoice(engine: Engine) {
+    const choice = choices[engine]
+    const model = engines[engine]
+    const supported = isSupported(engine, runtime)
+    const report = reports[engine]
+    const times = estimateModelChoice(engine, runtime, report)
+    const id = `${group}-${engine}`
+    const Icon = choice.icon
+    const showEstimate = supported && engine !== 'voxcpm2' && report?.ready !== false && times.duration !== 'Time varies'
+    const needsMemory = engine === 'voxcpm2' && lowMemory
+    const badge = !supported ? (engine === 'csm' ? 'Apple Silicon only' : 'Unavailable on this device')
+      : report?.ready === false ? 'Check device' : needsMemory ? 'Low memory' : engine === recommended ? 'Recommended' : undefined
+    return (
+      <li key={engine}>
+        <button
+          type="button"
+          className="setup-model-card"
+          data-recommended={engine === recommended && supported}
+          disabled={!supported}
+          aria-labelledby={`${id}-title ${id}-model`}
+          aria-describedby={`${id}-reason${badge ? ` ${id}-badge` : ''}${supported && engine === 'voxcpm2' ? ` ${id}-hardware` : ''}${showEstimate ? ` ${id}-estimates` : ''}`}
+          onClick={() => onSelect(engine)}
+        >
+          <span className="setup-model-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
+          <span className="setup-model-body">
+            <span className="setup-model-title-row">
+              <strong className="setup-model-title" id={`${id}-title`}>{choice.title}</strong>
+              {badge && <span className="setup-model-badge" id={`${id}-badge`}>{badge}</span>}
+            </span>
+            <span className="setup-model-meta" id={`${id}-model`}>
+              {model.name} {model.variant} <span aria-hidden="true">·</span> {model.license}
+            </span>
+            <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>
+            {supported && engine === 'voxcpm2' && <span className="setup-model-hardware" id={`${id}-hardware`}>
+              <span>32 GB RAM recommended (16 GB minimum).</span>
+              <span>Fine-tuning needs 20 GB NVIDIA VRAM or 64 GB on Apple Silicon (experimental).</span>
+            </span>}
+            {showEstimate && <span className="setup-model-estimates" id={`${id}-estimates`}>
+              First test voice <strong>{times.duration}</strong>
+            </span>}
+          </span>
+          {supported && <ArrowRight className="setup-model-arrow" size={17} aria-hidden="true" />}
+        </button>
+      </li>
+    )
+  }
+
   return (
     <div className="setup-model-choices">
-      <ul className="setup-model-list" aria-label="Model choices">
-        {availableEngines(use).map(engine => {
-          const choice = choices[engine]
-          const model = engines[engine]
-          const supported = isSupported(engine, runtime)
-          const report = reports[engine]
-          const times = estimateModelChoice(engine, runtime, report)
-          const id = `${group}-${engine}`
-          const Icon = choice.icon
-          const showEstimate = supported && engine !== 'voxcpm2'
-          const needsMemory = engine === 'voxcpm2' && lowMemory
-          const availabilityId = !supported || engine === recommended || report?.ready === false || needsMemory ? ` ${id}-badge` : ''
-          return (
-            <li key={engine}>
-              <button
-                type="button"
-                className="setup-model-card"
-                data-recommended={engine === recommended && supported}
-                disabled={!supported}
-                aria-labelledby={`${id}-title ${id}-model`}
-                aria-describedby={`${id}-reason${availabilityId}${showEstimate ? ` ${id}-estimates` : ''}`}
-                onClick={() => onSelect(engine)}
-              >
-                <span className="setup-model-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
-                <span className="setup-model-body">
-                  <span className="setup-model-title-row">
-                    <strong className="setup-model-title" id={`${id}-title`}>{choice.title}</strong>
-                    {availabilityId && <span className="setup-model-badge" id={`${id}-badge`}>
-                      {!supported ? (engine === 'csm' ? 'Apple Silicon only' : 'Unavailable on this device') : report?.ready === false ? 'Check device' : needsMemory ? 'Low memory' : 'Recommended'}
-                    </span>}
-                  </span>
-                  <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>
-                  <span className="setup-model-meta" id={`${id}-model`}>
-                    {model.name} {model.variant} <span aria-hidden="true">·</span> {model.license}
-                  </span>
-                  {showEstimate && <span className="setup-model-estimates" id={`${id}-estimates`}>
-                    <span><span className="setup-model-term">First test voice</span> <strong>{times.duration}</strong></span>
-                  </span>}
-                </span>
-                {supported && <ArrowRight className="setup-model-arrow" size={17} aria-hidden="true" />}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      <ul className="setup-model-list" aria-label="Recommended model">{renderChoice(recommended)}</ul>
+      {alternatives.length > 0 && <details className="setup-other-models">
+        <summary>Other models ({alternatives.length})<ChevronDown size={16} aria-hidden="true" /></summary>
+        <ul className="setup-model-list" aria-label="Other models">{alternatives.map(renderChoice)}</ul>
+      </details>}
     </div>
   )
 }

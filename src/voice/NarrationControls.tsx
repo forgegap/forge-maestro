@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { Children, useId, type ReactNode } from 'react'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import type { NarrationSettings } from '../contracts'
 import { SelectField } from '../ui/SelectField'
@@ -22,11 +22,13 @@ export function readNarrationSettings(input: unknown): NarrationSettings | undef
   if (Object.keys(settings).length > 0) return settings
 }
 
-export function NarrationControls({ value, onChange, disabled, hasReference }: {
+export function NarrationControls({ value, onChange, disabled, hasReference, children, selectionSummary = [] }: {
   value?: NarrationSettings
   onChange: (settings?: NarrationSettings) => void
   disabled?: boolean
   hasReference?: boolean
+  children?: ReactNode
+  selectionSummary?: string[]
 }) {
   const id = useId()
   const speed = value?.speed ?? 1
@@ -34,11 +36,12 @@ export function NarrationControls({ value, onChange, disabled, hasReference }: {
   const pauseMs = value?.pauseMs ?? 0
   const speedLabel = `${speed.toFixed(2)}×`
   const energyLabel = energyLabels[energy + 2]
-  const summary = [
+  const narrationSummary = [
     value?.speed && speedLabel,
     value?.energy && energyLabel,
     pauseMs && `${pauseLabel(pauseMs)} pauses`,
-  ].filter(Boolean).join(' · ')
+  ].filter(Boolean)
+  const summary = [...selectionSummary, ...narrationSummary].join(' · ')
 
   function update(settings: NarrationSettings) {
     onChange(readNarrationSettings({ ...value, ...settings }))
@@ -47,11 +50,12 @@ export function NarrationControls({ value, onChange, disabled, hasReference }: {
   return <details className="narration-controls">
     <summary>
       <SlidersHorizontal size={16} aria-hidden="true" />
-      <span>Narration settings</span>
-      {summary && <span className="narration-summary">{summary}</span>}
+      <span>Delivery settings</span>
+      {summary && <span className="narration-summary" title={summary}>{summary}</span>}
       <ChevronDown size={15} className="narration-chevron" aria-hidden="true" />
     </summary>
-    <fieldset className="narration-fields" aria-label="Narration settings" disabled={disabled}>
+    <fieldset className="narration-fields" aria-label="Delivery settings" disabled={disabled}>
+      {Children.toArray(children).length > 0 && <div className="narration-options">{children}</div>}
       <div className="narration-grid">
         <div className="narration-range">
           <div className="narration-value">
@@ -68,7 +72,7 @@ export function NarrationControls({ value, onChange, disabled, hasReference }: {
             <span aria-hidden="true">{energyLabel}</span>
           </div>
           <input id={id + '-energy'} type="range" min={-2} max={2} step={1} value={energy}
-            aria-valuetext={energyLabel} aria-describedby={id + '-energy-note'}
+            aria-valuetext={energyLabel} title="Adjusts pitch and vocal presence"
             onChange={event => update({ energy: event.currentTarget.valueAsNumber })} />
         </div>
         <label className="voice-field">
@@ -80,8 +84,8 @@ export function NarrationControls({ value, onChange, disabled, hasReference }: {
         </label>
       </div>
       <div className="narration-footer">
-        <p id={id + '-energy-note'}>Energy adjusts the overall pitch and presence of the rendered audio. {hasReference ? 'For natural expression, choose a saved delivery with the tone you want.' : 'Natural expression depends on your model and recorded delivery.'}</p>
-        <button type="button" className="button button-ghost" disabled={!summary} onClick={() => onChange(undefined)}>
+        <p>Energy adjusts pitch and vocal presence.{hasReference ? ' For natural expression, choose a reference delivery.' : ''}</p>
+        <button type="button" className="button button-ghost" disabled={!narrationSummary.length} onClick={() => onChange(undefined)}>
           Reset narration
         </button>
       </div>

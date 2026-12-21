@@ -1,4 +1,4 @@
-import { CircleAlert, Monitor, RefreshCw } from 'lucide-react'
+import { ChevronDown, CircleAlert, Monitor, RefreshCw } from 'lucide-react'
 import { useId } from 'react'
 import type { Engine, TrainingMode } from '../contracts'
 import './device.css'
@@ -62,34 +62,48 @@ export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Pro
   const id = useId()
   const action = report?.trainingMode === 'clone' ? 'cloning' : report?.trainingMode === 'finetune' ? 'fine-tuning' : 'training'
   const ready = report?.trainingMode === 'clone' ? 'Ready to clone' : report?.trainingMode === 'finetune' ? 'Ready to fine-tune' : 'Ready to train'
-  const status = checking ? 'Checking this device…'
+  const status = checking ? 'Checking…'
     : error ? 'Device check unavailable'
-      : !report ? 'Check this device first'
+      : !report ? 'Check required'
         : !report.ready ? `Action needed before ${action}`
-          : report.issues.length ? 'Ready with recommendations' : ready
+          : ready
   const tone = error || report?.ready === false ? 'blocked' : report?.ready ? 'ready' : 'pending'
+  const blockers = report?.issues.filter(issue => issue.severity === 'blocker') ?? []
+  const recommendations = report?.issues.filter(issue => issue.severity === 'recommendation') ?? []
+  const showRecheck = !report || !report.ready || Boolean(error)
+
+  const recheck = <button className="button button-secondary device-readiness-recheck" type="button" onClick={onRecheck} disabled={checking}>
+    <RefreshCw size={14} aria-hidden="true" /> {report || error ? 'Check again' : 'Check device'}
+  </button>
 
   return (
     <section className="device-readiness" aria-labelledby={id}>
       <header className="device-readiness-header">
         <span className="section-icon" aria-hidden="true"><Monitor size={21} /></span>
         <div className="device-readiness-heading">
-          <h2 id={id}>Device readiness</h2>
+          <h2 id={id}>Device check</h2>
           <p role="status" className="device-readiness-status" data-tone={checking ? 'pending' : tone}>{status}</p>
         </div>
-        <button className="button button-secondary device-readiness-recheck" type="button" onClick={onRecheck} disabled={checking}>
-          <RefreshCw size={14} aria-hidden="true" />
-          {report || error ? 'Check again' : 'Check device'}
-        </button>
+        {showRecheck && recheck}
       </header>
       {error && <p className="device-readiness-error" role="alert">{error}</p>}
+      {blockers.length > 0 && <ul className="device-readiness-issues" aria-label="Device requirements">
+        {blockers.map(({ id: issue, message }) => <li key={issue} data-severity="blocker">
+          <CircleAlert size={15} aria-hidden="true" /><span>{message}</span>
+        </li>)}
+      </ul>}
       {report && (
-        <div aria-busy={checking}>
+        <details className="device-readiness-details" aria-busy={checking}>
+          <summary>
+            <span>Device details</span>
+            {recommendations.length > 0 && <span className="device-readiness-count">{recommendations.length} {recommendations.length === 1 ? 'recommendation' : 'recommendations'}</span>}
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
           <dl className="device-readiness-metrics">
             <div>
               <dt>Free storage</dt>
               <dd>{space(report.device.freeDiskBytes)}</dd>
-              <small>{space(report.limits.minimumDiskBytes)} to start · {space(report.limits.recommendedDiskBytes)} recommended</small>
+              <small>{space(report.limits.minimumDiskBytes)} minimum · {space(report.limits.recommendedDiskBytes)} recommended</small>
             </div>
             <div>
               <dt>Installed memory</dt>
@@ -111,17 +125,18 @@ export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Pro
               </small>
             </div>
           </dl>
-          {report.issues.length > 0 && (
-            <ul className="device-readiness-issues" aria-label="Device check details">
-              {report.issues.map(({ id: issue, severity, message }) => (
-                <li key={issue} data-severity={severity}>
+          {recommendations.length > 0 && (
+            <ul className="device-readiness-issues" aria-label="Device recommendations">
+              {recommendations.map(({ id: issue, message }) => (
+                <li key={issue}>
                   <CircleAlert size={15} aria-hidden="true" />
-                  <span>{severity === 'blocker' && <strong>Required. </strong>}{message}</span>
+                  <span>{message}</span>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+          {!showRecheck && <div className="device-readiness-actions">{recheck}</div>}
+        </details>
       )}
     </section>
   )

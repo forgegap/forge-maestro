@@ -133,10 +133,7 @@ export function DialogueEditor({ models, selectedModelId, busy = false, onGenera
   return <section className="card voice-dialogue" aria-label="Dialogue editor">
     <header className="voice-feature-title">
       <span className="section-icon"><MessageSquareMore size={22} aria-hidden="true" /></span>
-      <div>
-        <div className="title-line"><h2>Dialogue</h2><StudioInfo topic="dialogue" /></div>
-        <p>Give each turn a voice and render the script in order.</p>
-      </div>
+      <div className="title-line"><h2>Dialogue</h2><StudioInfo topic="dialogue" /></div>
     </header>
     {models.length > 0 ? <form ref={form} className="voice-dialogue-form" onSubmit={event => void generate(event)}>
       <ol className="voice-turns" role="list" aria-label="Speaker turns">
@@ -157,7 +154,7 @@ export function DialogueEditor({ models, selectedModelId, busy = false, onGenera
       </ol>
       <div className="voice-dialogue-actions">
         <button type="button" className="button button-secondary" disabled={turns.length >= maxTurns} onClick={add}><Plus size={18} aria-hidden="true" /> Add turn</button>
-        <p className={tooLong ? 'error' : 'muted'}>{countFormat.format(characters)} / {countFormat.format(MAX_SCRIPT_CHARS)} characters</p>
+        {characters >= MAX_SCRIPT_CHARS * 0.8 && <p className={tooLong ? 'error' : 'muted'}>{countFormat.format(characters)} / {countFormat.format(MAX_SCRIPT_CHARS)} characters</p>}
         <button type="submit" className="button button-primary" disabled={!valid || busy || posting}><Volume2 size={18} aria-hidden="true" /> {posting ? 'Starting…' : 'Generate dialogue'}</button>
       </div>
       {tooLong && <p className="error" role="alert">Shorten the script to 20,000 characters or fewer.</p>}
@@ -199,23 +196,15 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
           {models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </SelectField>
       </label>
-      <VoiceLanguageField model={model} value={model?.engine === 'qwen' ? turn.language : 'english'} onChange={language => onChange({ language })} />
-      {model && model.styles.length > 0 && <label className="voice-field">
-        Delivery
-        <SelectField value={turn.style && model.styles.includes(turn.style) ? turn.style : ''} onChange={event => onChange({ style: event.target.value || undefined })}>
-          <option value="">Default delivery</option>
-          {model.styles.map(style => <option value={style} key={style}>{style}</option>)}
-        </SelectField>
-      </label>}
     </div>
     <label className="voice-field">
-      Line for {model?.name || 'this voice'}
+      Line
       <textarea
         className="field"
         ref={text}
         rows={3}
         maxLength={MAX_SCRIPT_CHARS}
-        placeholder="Write what this voice should say"
+        placeholder="Write dialogue"
         value={turn.text}
         aria-invalid={getScriptCueIssues(turn.text, model).length > 0 || undefined}
         required
@@ -223,9 +212,21 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
       />
     </label>
     <ScriptCues model={model} text={turn.text} textareaRef={text} onChange={value => onChange({ text: value })} />
-    {model?.engine === 'voxcpm2' && <EmotionInstructions value={turn.instruction}
-      onChange={instruction => onChange({ instruction })} disabled={busy} />}
     <NarrationControls value={turn.narration} onChange={narration => onChange({ narration })}
-      disabled={busy || !model} hasReference={Boolean(model?.styles.length)} />
+      disabled={busy || !model} hasReference={Boolean(model?.styles.length)} selectionSummary={[
+        ...(model?.engine === 'qwen' && turn.language && turn.language !== 'auto' ? [turn.language] : []),
+        ...(turn.style && model?.styles.includes(turn.style) ? [turn.style] : []),
+        ...(model?.engine === 'voxcpm2' && turn.instruction?.trim() ? ['Custom emotion'] : []),
+      ]}>
+      {model?.engine === 'qwen' && <VoiceLanguageField model={model} value={turn.language} onChange={language => onChange({ language })} />}
+      {model && model.styles.length > 0 && <label className="voice-field">
+        Reference delivery
+        <SelectField value={turn.style && model.styles.includes(turn.style) ? turn.style : ''} onChange={event => onChange({ style: event.target.value || undefined })}>
+          <option value="">Default reference</option>
+          {model.styles.map(style => <option value={style} key={style}>{style}</option>)}
+        </SelectField>
+      </label>}
+      {model?.engine === 'voxcpm2' && <EmotionInstructions value={turn.instruction} onChange={instruction => onChange({ instruction })} />}
+    </NarrationControls>
   </li>
 }

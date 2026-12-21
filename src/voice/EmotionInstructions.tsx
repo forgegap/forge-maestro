@@ -17,8 +17,8 @@ export function EmotionInstructions({ value, onChange, disabled }: {
   disabled?: boolean
 }) {
   const list = useId()
-  return <label className="voice-field">
-    Delivery instructions (optional)
+  return <label className="voice-field voice-instructions">
+    Emotion instructions
     <input className="field" type="text" list={list} value={value ?? ''} maxLength={MAX_INSTRUCTION_CHARS}
       placeholder="e.g. Excited, upbeat and confident" disabled={disabled} onChange={event => onChange(event.target.value)} />
     <datalist id={list}>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, Check, ChevronLeft, ChevronRight, Circle, FileUp,
+  ArrowLeft, ArrowRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, FileUp,
   Headphones, Mic, Pause, RotateCcw, SkipForward, Square,
 } from "lucide-react";
 import { engines } from "../catalog";
@@ -45,7 +45,6 @@ const plans = [
 ] as const;
 
 const deliveryNotes: Record<string, string> = {
-  Neutral: "Use your everyday speaking voice. Let the punctuation guide you.",
   Upbeat: "Let the good news lift your voice. Keep your normal pace.",
   Surprised: "Let the discovery change your pitch and timing naturally.",
   Reassuring: "Speak gently, as if you’re helping a friend feel at ease.",
@@ -111,6 +110,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const [busyClips, setBusyClips] = useState<ReadonlySet<string>>(new Set());
   const clipActionsRef = useRef(new Set<string>());
   const [examplePending, setExamplePending] = useState(false);
+  const [exampleSetupOpen, setExampleSetupOpen] = useState(false);
   const [exampleJobId, setExampleJobId] = useState<string | null>(null);
   const [customText, setCustomText] = useState<Record<string, string>>(
     () => Object.fromEntries(recordingPrompts.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
@@ -134,6 +134,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const queue = queues[section];
   const prompt = queue[index];
   const text = (prompt.cue ? customText[prompt.id] : prompt.text) ?? "";
+  const deliveryNote = prompt.direction ?? deliveryNotes[prompt.style];
   const current = clips[prompt.id];
   const exampleReady = recordingExamplePreparation(jobs)?.state === "succeeded";
   const exampleJob = jobs.find(job => job.id === exampleJobId);
@@ -242,6 +243,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
   function selectPrompt(nextSection: Section, nextIndex: number) {
     stopPlayback();
+    setExampleSetupOpen(false);
     position.current = { section: nextSection, index: nextIndex };
     setSection(nextSection);
     setIndex(nextIndex);
@@ -430,6 +432,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
   async function start() {
     if (!currentPrompt().text || saving.current || failedTake.current) return;
+    setExampleSetupOpen(false);
     stopPlayback();
     setNotice("");
     setError("");
@@ -698,7 +701,6 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
             <ArrowLeft size={16} aria-hidden="true" /> {project.name}
           </button>
           <h1 ref={captureHeading} tabIndex={-1}>Recording studio</h1>
-          <p>Read from a script or import takes. Noise removal runs automatically on this device.</p>
           {enhancingCount > 0 && <p role="status">Removing noise from {enhancingCount} {enhancingCount === 1 ? "take" : "takes"}…</p>}
         </div>
         <button type="button" className="button button-secondary" onClick={() => void leaveCapture("finish")} disabled={disabled}>
@@ -760,6 +762,14 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
               <span className="rec-delivery">{prompt.style}</span>
               <span>{section === "training" && index >= script.length ? "From another plan"
                 : `${passage ? "Passage" : "Line"} ${index + 1} of ${script.length}`}</span>
+              <button type="button" className="button button-ghost rec-example-trigger"
+                aria-expanded={!exampleReady ? exampleSetupOpen : undefined}
+                disabled={disabled || phase !== "idle" || !text.trim() ||
+                  (exampleReady && !examplePending && !examplePlaying && jobs.some(job => job.state === "queued" || job.state === "running"))}
+                onClick={() => exampleReady ? void playExample() : setExampleSetupOpen(open => !open)}>
+                {examplePending || examplePlaying ? <Square size={14} aria-hidden="true" /> : <Headphones size={15} aria-hidden="true" />}
+                {examplePending ? "Cancel example" : examplePlaying ? "Stop example" : "Hear example"}
+              </button>
             </div>
             {prompt.cue ? (
               <div className="rec-custom">
@@ -780,17 +790,9 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                 />
               </div>
             ) : passage ? <p className="rec-passage-text">{text}</p> : <h2>{text}</h2>}
-            <p>{prompt.direction ?? deliveryNotes[prompt.style] ?? "Speak naturally and leave a short pause at the end."}</p>
-            {exampleReady ? <div className="rec-example">
-              <button type="button" className="button button-secondary" onClick={() => void playExample()}
-                disabled={disabled || phase !== "idle" || !text.trim() ||
-                  (!examplePending && !examplePlaying && jobs.some(job => job.state === "queued" || job.state === "running"))}>
-                {examplePending || examplePlaying ? <Square size={15} aria-hidden="true" /> : <Headphones size={16} aria-hidden="true" />}
-                {examplePending ? "Cancel example" : examplePlaying ? "Stop example" : "Hear example"}
-              </button>
-              <p className="muted">{examplePending ? <span role="status">{exampleJob?.stage ?? "Preparing example…"}</span>
-                : "Kokoro models pronunciation in US English. Keep your own accent and follow the delivery note."}</p>
-            </div> : <RecordingExamplePreparation jobs={jobs} compact disabled={disabled || phase !== "idle"} />}
+            {deliveryNote && <p>{deliveryNote}</p>}
+            {examplePending && <p className="rec-example-status" role="status">{exampleJob?.stage ?? "Preparing example…"}</p>}
+            {!exampleReady && exampleSetupOpen && phase === "idle" && <RecordingExamplePreparation jobs={jobs} compact disabled={disabled} />}
           </div>
 
           <div className="rec-monitor">
@@ -801,8 +803,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
               <span className="rec-time">{formatDuration(phase === "listening" ? recorded.seconds * 1000 : current?.durationMs ?? 0)}</span>
             </div>
             <div className="rec-meter" aria-hidden="true" ref={meter}><div /></div>
-            <p>{passage ? `Pause naturally as you read. Choose Save passage when you’re done. Max ${guide.maxClipSeconds} seconds.`
-              : auto ? "After you read, a short pause saves your take and advances." : "Read the line, then choose Save and next."}</p>
+            <p>{passage ? `Save when finished. Max ${guide.maxClipSeconds} seconds.`
+              : auto ? "Pause to save and advance." : "Choose Save and next when ready."}</p>
             {currentPace !== null && phase !== "listening" && <p className="rec-passage-pace">Saved pace: about {currentPace} words per minute, including pauses.</p>}
           </div>
 
@@ -858,7 +860,6 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
         <aside className="rec-sidebar" aria-label="Recording progress and script">
           <RecordingProgress savedMs={savedMs} liveMs={liveMs} targetMs={guide.targetMs[level]}
             clipCount={samples.length} minimumClips={guide.minimumClips} recording={captureActive && section !== "evaluation"} />
-          <div className="rec-quiet-tip rec-model-tip"><Headphones size={17} aria-hidden="true" /><p>{guide.tip}</p></div>
         <section className="rec-queue" hidden={source !== "record"} aria-label="Recording script">
           <header className="rec-queue-header">
             <div><AudioLines size={19} aria-hidden="true" /><h2>Recording script</h2></div>
@@ -869,11 +870,11 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                 onClick={() => jump(item.id)} disabled={disabled}>{item.label}</button>
             ))}
           </div>
-          {section === "expression" && <p className="rec-expression-note">Optional takes for exclamations and expressive delivery. Saved takes count as training audio.</p>}
+          {section === "expression" && <p className="rec-expression-note">Reactions and expressive takes count toward training.</p>}
           {section === "long" && <p className="rec-expression-note">{level === "professional"
-            ? "Record in short sessions, taking breaks to keep your natural voice. Include promo delivery and everyday speech."
-            : "Build a baseline for sustained pacing, breaths and emphasis across connected thoughts."}</p>}
-          {section === "evaluation" && <p className="rec-expression-note">Record your natural read. Then generate the same passage in Voice Library and compare. These recordings are kept out of training.</p>}
+            ? "Take breaks between reads. Include both promo and everyday delivery."
+            : "Practice sustained pacing, breaths and emphasis."}</p>}
+          {section === "evaluation" && <p className="rec-expression-note">Compare these takes in Voice Library. They are excluded from training.</p>}
           <div className="rec-progress">
             <progress value={recordedCount} max={script.length} aria-label={`Recorded ${unit}s`} />
             <span>{recordedCount} of {script.length} {unit}s saved{passageMs > 0
@@ -900,6 +901,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
             ))}
           </ol>
         </section>
+          <details className="rec-model-tip"><summary><span>Recording tips</span><ChevronDown size={15} aria-hidden="true" /></summary><p>{guide.tip}</p></details>
         </aside>
       </div>
       </div>

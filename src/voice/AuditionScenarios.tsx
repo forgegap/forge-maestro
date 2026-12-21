@@ -1,4 +1,5 @@
-import { BookOpen, Megaphone, MessageCircle, Radio, Type } from 'lucide-react'
+import { BookOpen, ChevronDown, Headphones, Megaphone, MessageCircle, Radio, Type } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { StudioInfo } from '../ui/StudioInfo'
 import './voice.css'
 
@@ -30,10 +31,12 @@ const scenarios = [
   },
 ]
 
-export function AuditionScenarios({ onSelect, disabled }: { onSelect: (text: string) => void; disabled?: boolean }) {
-  return <section className="voice-audition" aria-label="Voice audition">
-    <div className="title-line"><h3>Try a sample</h3><StudioInfo topic="audition" /></div>
-    <div className="voice-scenarios">
+export function AuditionScenarios({ onSelect, disabled, children }: { onSelect: (text: string) => void; disabled?: boolean; children?: ReactNode }) {
+  return <details className="voice-audition voice-disclosure">
+    <summary><Headphones size={16} aria-hidden="true" /> <span>Voice tests</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
+    <div className="voice-disclosure-body">
+      <div className="title-line"><h3>Play a sample</h3><StudioInfo topic="audition" /></div>
+      <div className="voice-scenarios" aria-label="Generate a sample">
       {scenarios.map(({ name, icon: Icon, text }) => <button
         key={name}
         type="button"
@@ -41,6 +44,8 @@ export function AuditionScenarios({ onSelect, disabled }: { onSelect: (text: str
         disabled={disabled}
         onClick={() => onSelect(text)}
       ><Icon size={15} aria-hidden="true" /> {name}</button>)}
+      </div>
+      {children}
     </div>
-  </section>
+  </details>
 }

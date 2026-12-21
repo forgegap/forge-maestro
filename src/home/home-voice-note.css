@@ -47,16 +47,6 @@
   gap: 10px;
 }
 
-.home-note-language {
-  width: 140px;
-  max-width: 100%;
-}
-
-.home-note-language .field {
-  min-height: 36px;
-  padding-block: 7px;
-}
-
 .home-note-action {
   display: flex;
   justify-content: end;
