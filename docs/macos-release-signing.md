@@ -6,7 +6,7 @@ ForgeMaestro distributes Developer ID-signed, notarized Apple Silicon (arm64) an
 
 Create a dedicated Developer ID Application certificate in the Mustro, Inc Apple Developer team. Generate its CSR on a trusted Mac, import the issued certificate into Keychain and export the paired identity as a password-protected `.p12`. Create a dedicated App Store Connect Team API key with the Developer role for notarization. Keep the `.p8` private and revoke unused keys. [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) · [Team API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api)
 
-Configure the [macos-signing environment](https://github.com/forgegap/forge-maestro/settings/environments) on GitHub. It permits only `main`.
+Configure the [macos-signing environment](https://github.com/forgegap/forge-maestro/settings/environments) on GitHub. It permits only `main`, requires the designated release reviewer and disallows administrator bypass. The sole maintainer can approve their own authorized release.
 
 | Environment secret | Value |
 | --- | --- |
@@ -27,7 +27,7 @@ Use GitHub's environment settings or pipe secret files directly to `gh secret se
 1. Bump `package.json` to the next version through a pull request. Wait for Desktop builds and CodeQL to pass on the merged `main` commit.
 2. Create a signed annotated `v<version>` tag at that exact commit (for example, `git tag -s v0.6.1 <sha> -m 'ForgeMaestro v0.6.1'`), then push the tag. Only maintainers and admins can create release tags. Use a new version for each publication.
 3. Run the signing preflight from `main`. `validate_only=true` checks the release source and configured credential names, without accessing Apple secret values or signing anything. The tag is optional for this check.
-4. Run **Sign macOS release** from `main` with `release_tag` set to the signed tag and `validate_only=false`. Both architecture jobs sign with Developer ID, notarize and staple the DMG, verify Gatekeeper and the mounted app, test the packaged app and MCP, and upload SHA-256 checksums.
+4. Run **Sign macOS release** from `main` with `release_tag` set to the signed tag and `validate_only=false`. Approve the `macos-signing` deployment when GitHub requests it. Both architecture jobs sign with Developer ID, notarize and staple the DMG, verify Gatekeeper and the mounted app, test the packaged app and MCP, and upload SHA-256 checksums.
 
 ```sh
 gh workflow run macos-release.yml --ref main -f validate_only=true

@@ -25,7 +25,6 @@ jobs:
     if: github.repository == 'forgegap/forge-maestro' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: macos-signing
     permissions:
       contents: read
       actions: read
@@ -40,6 +39,21 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Verify trusted release revision and CI
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
+        run: node scripts/validate-macos-release.mjs
+
+  credentials:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: macos-signing
+    permissions: {}
+    steps:
       - name: Verify signing configuration
         env:
           HAS_APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 != '' }}
@@ -65,16 +79,9 @@ jobs:
           else
             echo 'All required macos-signing settings are present.'
           fi
-      - name: Verify trusted release revision and CI
-        id: release
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          VALIDATE_ONLY: ${{ inputs.validate_only }}
-        run: node scripts/validate-macos-release.mjs
 
   sign-mac:
-    needs: preflight
+    needs: [preflight, credentials]
     if: github.repository == 'forgegap/forge-maestro' && github.ref == 'refs/heads/main' && !inputs.validate_only
     strategy:
       fail-fast: false
