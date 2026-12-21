@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   ArrowLeft, ArrowRight, AudioLines, Check, ChevronLeft, ChevronRight, Circle, FileUp,
-  Headphones, Mic, Pause, Play, RotateCcw, SkipForward, Square,
+  Headphones, Mic, Pause, RotateCcw, SkipForward, Square,
 } from "lucide-react";
 import { engines } from "../catalog";
-import type { Job, Project } from "../contracts";
+import type { AudioVariant, Job, Project, Studio } from "../contracts";
 import { RecordingExamplePreparation, recordingExamplePreparation } from "../setup/RecordingExamplePreparation";
 import { AudioImports } from "./AudioImports";
+import { TakeAudio, takePlaybackKey, type TakeAudioActions } from "./TakeAudio";
 import { FinishSession, type ReviewClip } from "./FinishSession";
 import { useTakeReview } from "./take-review";
 import { RecordingProgress } from "./RecordingProgress";
@@ -71,12 +72,13 @@ function formatDuration(milliseconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function RecordingSession({ project, onDone, initialSection = "training", canIdentifyBackgroundSounds, jobs }: {
+export default function RecordingSession({ project, onDone, initialSection = "training", canIdentifyBackgroundSounds, jobs, onRefresh }: {
   project: Project;
   onDone: () => void;
   initialSection?: RecordingEntry;
   canIdentifyBackgroundSounds: boolean;
   jobs: Job[];
+  onRefresh: () => Promise<Studio>;
 }) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
@@ -106,6 +108,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const [error, setError] = useState("");
   const [recorded, setRecorded] = useState({ hasSpeech: false, seconds: 0 });
   const [playingClip, setPlayingClip] = useState<string | null>(null);
+  const [busyClips, setBusyClips] = useState<ReadonlySet<string>>(new Set());
+  const clipActionsRef = useRef(new Set<string>());
   const [examplePending, setExamplePending] = useState(false);
   const [exampleJobId, setExampleJobId] = useState<string | null>(null);
   const [customText, setCustomText] = useState<Record<string, string>>(
@@ -139,6 +143,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   const recordedCount = script.filter(item => clips[item.id]).length;
   const guide = engines[project.engine].recording;
   const samples = Object.values(clips).filter(clip => !/^T\d/i.test(clip.id));
+  const enhancingCount = Object.values(clips).filter(clip => clip.enhancement === "pending").length;
   const savedMs = samples.reduce((sum, clip) => sum + clip.durationMs, 0);
   const plannedCount = plannedLines.filter(line => clips[line.id]).length;
   const takeReview = useTakeReview(project.id, samples);
@@ -169,6 +174,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       buffer.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    updateClips(project.clips);
+  }, [project.clips]);
 
   useEffect(() => {
     const pending = pendingExample.current;
@@ -274,14 +283,52 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     selectPrompt(nextSection, requestedIndex ?? Math.max(0, nextMissing));
   }
 
+  function updateClips(nextClips: Clip[]) {
+    const previous = clipsRef.current;
+    const next = Object.fromEntries(nextClips.map(clip => [clip.id, clip]));
+    for (const clip of nextClips) {
+      const old = previous[clip.id];
+      if (old && (old.recordingId !== clip.recordingId || old.audioVariant !== clip.audioVariant)) {
+        takeReview.invalidate(clip.id);
+      }
+    }
+    clipsRef.current = next;
+    setClips(next);
+  }
+
+  async function refreshSavedClip(clip: Clip) {
+    const state = await onRefresh().catch(() => undefined);
+    if (!mounted.current) return;
+    const saved = state?.projects.find(item => item.id === project.id);
+    updateClips(saved?.clips ?? Object.values({ ...clipsRef.current, [clip.id]: clip }));
+  }
+
   async function storeTake(id: string, text: string, style: string, take: Take) {
     const clip = await window.maestro.saveClip({
       projectId: project.id, promptId: id, text, style, durationMs: take.durationMs, wav: take.wav,
     });
     if (!mounted.current) return;
     takeReview.invalidate(clip.id);
-    clipsRef.current = { ...clipsRef.current, [clip.id]: clip };
-    setClips(clipsRef.current);
+    await refreshSavedClip(clip);
+  }
+
+  async function changeClip(id: string, variant?: AudioVariant) {
+    if (clipActionsRef.current.has(id)) return;
+    clipActionsRef.current.add(id);
+    setBusyClips(new Set(clipActionsRef.current));
+    setError("");
+    try {
+      const input = { projectId: project.id, promptId: id };
+      const clip = variant
+        ? await window.maestro.selectClipVariant({ ...input, variant })
+        : await window.maestro.enhanceClip(input);
+      if (mounted.current) await refreshSavedClip(clip);
+    } catch (cause) {
+      if (mounted.current) setError(messageFor(cause));
+    } finally {
+      clipActionsRef.current.delete(id);
+      if (mounted.current) setBusyClips(new Set(clipActionsRef.current));
+    }
   }
 
   async function chooseLevel(next: RecordingLevel) {
@@ -429,8 +476,10 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     }
   }
 
-  async function play(clipId: string, atMs?: number) {
-    if (playingClip === clipId && atMs === undefined) {
+  async function play(clipId: string, atMs?: number, variant?: AudioVariant) {
+    const audioVariant = variant ?? clipsRef.current[clipId]?.audioVariant ?? "original";
+    const key = takePlaybackKey(clipId, audioVariant);
+    if (playingClip === key && atMs === undefined) {
       stopPlayback();
       return;
     }
@@ -439,7 +488,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     setNotice("");
     setError("");
     const token = ++playbackRequest.current;
-    await playBytes(clipId, token, () => window.maestro.getClip({ projectId: project.id, promptId: clipId }), atMs);
+    await playBytes(key, token, () => window.maestro.getClip({ projectId: project.id, promptId: clipId, variant: audioVariant }), atMs);
   }
 
   async function playExample() {
@@ -581,26 +630,38 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     setView("capture");
   }
 
+  function reviewAudio(id: string) {
+    const clip = clips[id];
+    return { durationMs: clip?.durationMs, enhancement: clip?.enhancement, audioVariant: clip?.audioVariant };
+  }
+
   function reviewClips(): ReviewClip[] {
     const selectedPlan = new Set(plannedLines.map(line => line.id));
     const training = [...trainingPrompts, ...professionalPrompts]
       .filter(line => selectedPlan.has(line.id) || clips[line.id])
       .map(line => ({ id: line.id, text: clips[line.id]?.text || customText[line.id] || line.text || line.cue || "",
-        style: line.style, section: "training" as const, durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+        style: line.style, section: "training" as const, ...reviewAudio(line.id), ...takeReview.get(line.id) }));
     const references = referencePrompts.map(line => ({ ...line, section: "reference" as const,
-      durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+      ...reviewAudio(line.id), ...takeReview.get(line.id) }));
     const expressions = expressionPrompts.map(line => ({
       id: line.id, text: clips[line.id]?.text || customText[line.id] || line.text || line.cue || "",
-      style: line.style, section: "expression" as const, durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id),
+      style: line.style, section: "expression" as const, ...reviewAudio(line.id), ...takeReview.get(line.id),
     }));
     const imports = samples.filter(clip => clip.id.startsWith("I-"))
       .map(clip => ({ ...clip, section: "import" as const, ...takeReview.get(clip.id) }));
     const long = queues.long.map(line => ({ ...line, section: "long" as const,
-      durationMs: clips[line.id]?.durationMs, ...takeReview.get(line.id) }));
+      ...reviewAudio(line.id), ...takeReview.get(line.id) }));
     const evaluation = evaluationPassages.map(line => ({ ...line, section: "evaluation" as const,
-      durationMs: clips[line.id]?.durationMs }));
+      ...reviewAudio(line.id) }));
     return [...training, ...long, ...references, ...expressions, ...evaluation, ...imports];
   }
+
+  const audioActions: TakeAudioActions = {
+    playingClip, busyClips,
+    onPlay: (id, atMs, variant) => void play(id, atMs, variant),
+    onSelect: (id, variant) => void changeClip(id, variant),
+    onEnhance: id => void changeClip(id),
+  };
 
   const startButton = <button type="button" className="button button-primary" onClick={() => void start()}
     disabled={disabled || !text.trim() || !!failedTake.current}>
@@ -620,14 +681,14 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
         <FinishSession mode={view} clips={reviewClips()}
           totalLines={plannedLines.length + (level === "professional" ? longReads.length : 0)}
           recordedLines={plannedCount + (level === "professional" ? longReadsSaved : 0)}
-          savedMs={savedMs} targetMs={level === "professional" ? guide.targetMs[level] : undefined} scan={takeReview.scan} soundScan={takeReview.soundScan} playingClip={playingClip}
+          savedMs={savedMs} targetMs={level === "professional" ? guide.targetMs[level] : undefined} scan={takeReview.scan} soundScan={takeReview.soundScan} audioActions={audioActions}
           onFinish={() => { stopPlayback(); onDone(); }} onReview={() => setView("review")}
           onBack={showCapture} onLongReads={(level === "quality" || level === "professional") && longReadsSaved < longReads.length
             ? () => { returnToCapture(); setSource("record"); jump("long"); setView("capture"); }
             : undefined}
           onCheck={() => void takeReview.check()}
           onCheckSounds={canIdentifyBackgroundSounds ? () => void takeReview.checkSounds() : undefined}
-          onPlay={(id, atMs) => void play(id, atMs)} onOpenLine={openReviewLine} />
+          onOpenLine={openReviewLine} />
         {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
       </>}
       <div className="rec-capture-view" hidden={view !== "capture"}>
@@ -637,7 +698,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
             <ArrowLeft size={16} aria-hidden="true" /> {project.name}
           </button>
           <h1 ref={captureHeading} tabIndex={-1}>Recording studio</h1>
-          <p>Read from a script or bring your own takes. Your recordings stay on this device.</p>
+          <p>Read from a script or import takes. Noise removal runs automatically on this device.</p>
+          {enhancingCount > 0 && <p role="status">Removing noise from {enhancingCount} {enhancingCount === 1 ? "take" : "takes"}…</p>}
         </div>
         <button type="button" className="button button-secondary" onClick={() => void leaveCapture("finish")} disabled={disabled}>
           Finish recording <ArrowRight size={16} aria-hidden="true" />
@@ -666,7 +728,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
           </div>
           <div className="rec-mode" hidden={source !== "import"}>
             <AudioImports maxSeconds={guide.maxClipSeconds} saved={samples.filter(clip => clip.id.startsWith("I-"))}
-              playingClip={playingClip} onPlay={id => void play(id)} onBusy={setImporting} onSave={async draft => {
+              audioActions={audioActions} onBusy={setImporting} onSave={async draft => {
                 const take = await importAudio(draft.file, guide.maxClipSeconds);
                 if (mounted.current) await storeTake(draft.id, draft.transcript.trim(), "Neutral", take);
               }} />
@@ -753,17 +815,13 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                 {passage ? <><Square size={17} aria-hidden="true" /> Discard take</> : <><Pause size={17} aria-hidden="true" /> Pause</>}
               </button>
             ) : !passage && startButton}
-            {current && (
-              <button type="button" className="button button-secondary" onClick={() => void play(current.id)} disabled={disabled || phase === "listening"}>
-                {playingClip === current.id ? <Square size={15} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-                {playingClip === current.id ? "Stop playback" : "Play take"}
-              </button>
-            )}
             <button type="button" className="button button-ghost" onClick={() => importInput.current?.click()} disabled={disabled || phase === "listening" || !text.trim()}>
               <FileUp size={16} aria-hidden="true" /> Import take
             </button>
             <input type="file" accept={AUDIO_FILE_ACCEPT} aria-label={`Import a take for this ${unit}`} hidden ref={importInput} onChange={(event) => void importRecording(event)} />
           </div>
+
+          {current && <TakeAudio clip={current} actions={audioActions} disabled={disabled || phase === "listening"} />}
 
           {error ? (
             <div className="rec-feedback-row">

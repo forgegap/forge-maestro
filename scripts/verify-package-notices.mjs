@@ -39,6 +39,8 @@ async function verify(resources, electronNotices) {
     ['public/fonts/OFL-bricolage-grotesque.txt', 'licenses/OFL-bricolage-grotesque.txt'],
     ['build/runtime/uv-LICENSE-APACHE.txt', 'bin/uv-LICENSE-APACHE.txt'],
     ['build/runtime/uv-LICENSE-MIT.txt', 'bin/uv-LICENSE-MIT.txt'],
+    ['build/runtime/deep-filter-LICENSE-APACHE.txt', 'bin/deep-filter-LICENSE-APACHE.txt'],
+    ['build/runtime/deep-filter-LICENSE-MIT.txt', 'bin/deep-filter-LICENSE-MIT.txt'],
   ]
   for (const [source, target] of files) await requireMatchingFile(resources, source, target)
   for (const file of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) {

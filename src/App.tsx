@@ -501,11 +501,17 @@ export default function App() {
   const [dark, setDark] = useState(() => localStorage.getItem('maestro-theme') === 'dark')
   const [sidebarWidth, resizeSidebar] = useSidebarWidth()
   const onError = useRef((cause: unknown) => setError(message(cause))).current
+  const refreshSequence = useRef(0)
+  const latestRefresh = useRef<{ sequence: number; state: Studio } | null>(null)
 
   async function refresh() {
+    const sequence = ++refreshSequence.current
     const next = await window.maestro.getState()
-    setState(next)
-    return next
+    if (!latestRefresh.current || sequence > latestRefresh.current.sequence) {
+      latestRefresh.current = { sequence, state: next }
+      setState(next)
+    }
+    return latestRefresh.current.state
   }
 
   useEffect(() => {
@@ -563,6 +569,8 @@ export default function App() {
   const selectedModel = models.find(model => model.id === modelId) ?? models[0]
   const projectModels = models.filter(model => model.projectId === project?.id)
   const samples = project?.clips.filter(clip => !/^T\d/i.test(clip.id)) ?? []
+  const pendingEnhancements = samples.filter(clip => clip.enhancement === 'pending').length
+  const failedEnhancements = samples.filter(clip => clip.enhancement === 'failed').length
   const level = project?.recordingLevel ?? 'balanced'
   const professional = level === 'professional'
   const plan = [...promptsForLevel(level), ...(professional ? longPromptsForLevel(level) : [])]
@@ -597,7 +605,7 @@ export default function App() {
   }
 
   async function train() {
-    if (!project || !engine || busy || trainingExists || device.checking || device.report?.ready !== true) return
+    if (!project || !engine || busy || trainingExists || pendingEnhancements > 0 || device.checking || device.report?.ready !== true) return
     setBusy(true)
     await run(async () => {
       await window.maestro.startTraining({ projectId: project.id, epochs: cloning ? 1 : epochs ?? engine.epochs,
@@ -666,7 +674,7 @@ export default function App() {
           {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
         </>}
         {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry} jobs={state.jobs}
-          canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} />}
+          canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} onRefresh={refresh} />}
         {page === 'train' && project && engine && <>
           <div className="page-title"><h1>Training</h1><p>{isVoxCPM2 ? `Clone or fine-tune ${project.name}.` : `Build a reusable voice checkpoint for ${project.name}.`}</p></div>
           {isVoxCPM2 && <section className="card train-card">
@@ -686,12 +694,14 @@ export default function App() {
           <section className="card train-card">
             <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{samples.length} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
             <p className="muted">{cloning ? 'Save a reusable reference voice. No training passes are required.' : 'Training prepares any missing model files. Your recordings and checkpoint stay on this device.'}</p>
+            {pendingEnhancements > 0 && <p className="muted" role="status">Removing noise from {pendingEnhancements} {pendingEnhancements === 1 ? 'recording' : 'recordings'}. Training is available when enhancement finishes.</p>}
+            {failedEnhancements > 0 && <p className="muted">Noise removal failed for {failedEnhancements} {failedEnhancements === 1 ? 'recording' : 'recordings'}. Original audio will be used.</p>}
             {samples.length < minimumClips || missingReference ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {samples.length < minimumClips ? minimumClips > 1 ? 'Add at least two training clips' : 'Add a training clip' : missingReferenceText}</button> :
               <>
                 {!cloning && <TrainingOptions engine={project.engine} name={engine.name} defaultEpochs={engine.epochs}
                   workload={{ epochs: epochs ?? engine.epochs, clips: samples.length, audioMs: recordedMs }}
                   runtime={state.runtime} report={device.report} history={isVoxCPM2 ? state.jobs.filter(job => job.trainingMode !== 'clone') : state.jobs} onChange={setEpochs} disabled={busy || trainingExists} />}
-                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (!cloning && epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : cloning ? 'Clone voice' : isVoxCPM2 ? 'Fine-tune voice' : 'Train model'}</button>
+                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || pendingEnhancements > 0 || device.checking || device.report?.ready !== true || (!cloning && epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : cloning ? 'Clone voice' : isVoxCPM2 ? 'Fine-tune voice' : 'Train model'}</button>
               </>}
           </section>
           <section className="card train-card" aria-label="Expressions">

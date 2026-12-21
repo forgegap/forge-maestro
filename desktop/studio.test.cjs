@@ -38,7 +38,7 @@ async function waitForJob(studio, jobId, predicate = (job) => !active.has(job.st
 
 const fixtureRuntime = { platform: process.platform, arch: process.platform === 'darwin' ? 'arm64' : process.arch }
 
-function fixture(t, createChild, runtime = fixtureRuntime) {
+function fixture(t, createChild, runtime = fixtureRuntime, overrides = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-test-'))
   const runner = path.join(directory, 'runner.py')
   fs.writeFileSync(runner, '')
@@ -57,6 +57,7 @@ function fixture(t, createChild, runtime = fixtureRuntime) {
       fs.writeFileSync(script, createChild(command, request))
       return spawn(process.execPath, [script], spawnOptions)
     },
+    ...overrides,
   }
   const studio = new Studio(options)
   t.after(async () => {
@@ -175,6 +176,198 @@ test('validates catalog purpose and saves a PCM take with measured duration', (t
   assert.equal(second.durationMs, 2000)
   assert.equal(studio.getState().projects[0].clips.length, 1)
   assert.deepEqual(Buffer.from(studio.getClip({ projectId: project.id, promptId: 'N001' })), wav(2))
+})
+
+function enhancedWav(bytes) {
+  const enhanced = Buffer.from(bytes)
+  enhanced.writeInt16LE(10_000, 44)
+  return enhanced
+}
+
+test('automatically enhances saved takes, compares versions and persists the selected training recording', async (t) => {
+  let finish
+  const gate = new Promise(resolve => { finish = resolve })
+  const { studio, options, requests } = fixture(t, (_command, request) => {
+    return `console.log(JSON.stringify({ type: 'result', model: { checkpoint: ${JSON.stringify(request.workDir + '/recordings')} } }))`
+  }, fixtureRuntime, {
+    enhanceRecording: async ({ wav: source, root, resources, signal }) => {
+      assert.ok(path.isAbsolute(root))
+      assert.equal(resources, path.dirname(root))
+      assert.equal(signal.aborted, false)
+      await gate
+      return enhancedWav(source)
+    },
+  })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const clip = save(studio, project, 'N001')
+  const input = { projectId: project.id, promptId: clip.id }
+  assert.equal(clip.enhancement, 'pending')
+  assert.deepEqual(Buffer.from(studio.getClip(input)), wav())
+  assert.throws(() => studio.getClip({ ...input, variant: 'enhanced' }), /has not finished/)
+  assert.throws(() => studio.getClip({ ...input, variant: '../outside' }), /available recording version/)
+  assert.throws(() => studio.startTraining({ projectId: project.id, epochs: 1 }), /Wait for background noise removal/)
+  const pending = studio.enhanceClip(input)
+  assert.equal(studio.enhanceClip(input), pending)
+  finish()
+  const ready = await pending
+  assert.equal(ready.enhancement, 'ready')
+  assert.equal(ready.audioVariant, 'enhanced')
+  assert.equal(ready.recordingId, clip.recordingId)
+  assert.deepEqual(Buffer.from(studio.getClip({ ...input, variant: 'original' })), wav())
+  assert.deepEqual(Buffer.from(studio.getClip({ ...input, variant: 'enhanced' })), enhancedWav(wav()))
+  assert.deepEqual(Buffer.from(studio.getClip(input)), enhancedWav(wav()))
+
+  const training = studio.startTraining({ projectId: project.id, epochs: 1 })
+  const snapshot = requests[0].request.clips[0].path
+  assert.deepEqual(fs.readFileSync(snapshot), enhancedWav(wav()))
+  assert.equal(studio.selectClipVariant({ ...input, variant: 'original' }).audioVariant, 'original')
+  assert.deepEqual(Buffer.from(studio.getClip(input)), wav())
+  assert.deepEqual(fs.readFileSync(snapshot), enhancedWav(wav()))
+  assert.equal((await waitForJob(studio, training.id)).state, 'succeeded')
+  const reopened = new Studio(options)
+  t.after(() => reopened.close())
+  assert.equal(reopened.getState().projects[0].clips[0].audioVariant, 'original')
+  assert.deepEqual(Buffer.from(reopened.getClip(input)), wav())
+  assert.deepEqual(Buffer.from(reopened.getClip({ ...input, variant: 'enhanced' })), enhancedWav(wav()))
+})
+
+test('keeps the original after enhancement failure or invalid output and permits retry', async (t) => {
+  let attempts = 0
+  const { studio } = fixture(t, () => '', fixtureRuntime, {
+    enhanceRecording: async ({ wav: source }) => {
+      attempts++
+      if (attempts === 1) throw new Error('Unavailable')
+      if (attempts === 2) return wav(2)
+      if (attempts === 3) {
+        const wrongRate = wav(2)
+        wrongRate.writeUInt32LE(32_000, 24)
+        wrongRate.writeUInt32LE(64_000, 28)
+        return wrongRate
+      }
+      if (attempts === 4) {
+        const wrongChannels = wav(2)
+        wrongChannels.writeUInt16LE(2, 22)
+        wrongChannels.writeUInt32LE(64_000, 28)
+        wrongChannels.writeUInt16LE(4, 32)
+        return wrongChannels
+      }
+      return enhancedWav(source)
+    },
+  })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const clip = save(studio, project, 'N001')
+  const input = { projectId: project.id, promptId: clip.id }
+  assert.equal((await studio.enhanceClip(input)).enhancement, 'failed')
+  assert.equal(studio.getState().projects[0].clips[0].audioVariant, 'original')
+  assert.deepEqual(Buffer.from(studio.getClip(input)), wav())
+  assert.throws(() => studio.selectClipVariant({ ...input, variant: 'enhanced' }), /has not finished/)
+  for (let attempt = 2; attempt <= 4; attempt++) {
+    assert.equal((await studio.enhanceClip(input)).enhancement, 'failed')
+    assert.deepEqual(Buffer.from(studio.getClip(input)), wav())
+  }
+  assert.equal((await studio.enhanceClip(input)).enhancement, 'ready')
+  assert.equal(attempts, 5)
+  assert.deepEqual(Buffer.from(studio.getClip(input)), enhancedWav(wav()))
+  assert.deepEqual(Buffer.from(studio.getClip({ ...input, variant: 'original' })), wav())
+})
+
+test('preserves original audio and falls back when enhanced metadata cannot be committed', async (t) => {
+  let finish
+  const gate = new Promise(resolve => { finish = resolve })
+  const { studio, options } = fixture(t, () => '', fixtureRuntime, {
+    enhanceRecording: async ({ wav: source }) => { await gate; return enhancedWav(source) },
+  })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const clip = save(studio, project, 'N001')
+  const input = { projectId: project.id, promptId: clip.id }
+  const pending = studio.enhanceClip(input)
+  // Replacing the state file with a directory forces the atomic metadata rename to fail.
+  const file = path.join(options.directory, 'studio.json')
+  const backup = file + '.backup'
+  fs.renameSync(file, backup)
+  fs.mkdirSync(file)
+  try {
+    finish()
+    await assert.rejects(pending)
+    assert.equal(studio.getState().projects[0].clips[0].enhancement, 'failed')
+    assert.deepEqual(Buffer.from(studio.getClip(input)), wav())
+  } finally {
+    fs.rmdirSync(file)
+    fs.renameSync(backup, file)
+  }
+  const reopened = new Studio(options)
+  t.after(() => reopened.close())
+  assert.equal(reopened.getState().projects[0].clips[0].enhancement, 'failed')
+  assert.deepEqual(Buffer.from(reopened.getClip(input)), wav())
+})
+
+test('an explicitly selected original stays selected when its enhancement finishes', async (t) => {
+  const { studio } = fixture(t, () => '', fixtureRuntime, {
+    enhanceRecording: async ({ wav: source }) => enhancedWav(source),
+  })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const clip = save(studio, project, 'N001')
+  const input = { projectId: project.id, promptId: clip.id }
+  studio.selectClipVariant({ ...input, variant: 'original' })
+  const ready = await studio.enhanceClip(input)
+  assert.equal(ready.enhancement, 'ready')
+  assert.equal(ready.audioVariant, 'original')
+  assert.deepEqual(Buffer.from(studio.getClip(input)), wav())
+  assert.deepEqual(Buffer.from(studio.getClip({ ...input, variant: 'enhanced' })), enhancedWav(wav()))
+})
+
+test('ignores an obsolete enhancement when a take is replaced', async (t) => {
+  let finish, started
+  const gate = new Promise(resolve => { finish = resolve })
+  const enhancing = new Promise(resolve => { started = resolve })
+  let attempts = 0
+  const { studio } = fixture(t, () => '', fixtureRuntime, {
+    enhanceRecording: async ({ wav: source }) => {
+      if (++attempts === 1) {
+        started()
+        await gate
+      }
+      return enhancedWav(source)
+    },
+  })
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const first = save(studio, project, 'N001')
+  const input = { projectId: project.id, promptId: first.id }
+  const oldPath = studio.clipPath(input)
+  await enhancing
+  const second = save(studio, project, 'N001', 2)
+  assert.notEqual(second.recordingId, first.recordingId)
+  assert.equal(fs.existsSync(oldPath), false)
+  assert.deepEqual(Buffer.from(studio.getClip(input)), wav(2))
+  const replacement = studio.enhanceClip(input)
+  finish()
+  const ready = await replacement
+  assert.equal(ready.recordingId, second.recordingId)
+  assert.equal(ready.enhancement, 'ready')
+  assert.deepEqual(Buffer.from(studio.getClip(input)), enhancedWav(wav(2)))
+  assert.deepEqual(Buffer.from(studio.getClip({ ...input, variant: 'original' })), wav(2))
+})
+
+test('previously saved recordings can be enhanced and interrupted enhancement falls back to the original', async (t) => {
+  const { studio, options } = fixture(t, () => '')
+  const project = studio.createProject({ name: 'Voice', use: 'personal', engine: 'qwen' })
+  const clip = save(studio, project, 'N001')
+  const input = { projectId: project.id, promptId: clip.id }
+  const file = studio.clipPath(input)
+  fs.renameSync(file, path.join(path.dirname(file), `${clip.id}.wav`))
+  const stateFile = path.join(options.directory, 'studio.json')
+  const oldState = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+  delete oldState.projects[0].clips[0].recordingId
+  oldState.projects[0].clips[0].enhancement = 'pending'
+  fs.writeFileSync(stateFile, JSON.stringify(oldState))
+  const reopened = new Studio({ ...options, enhanceRecording: async ({ wav: source }) => enhancedWav(source) })
+  t.after(() => reopened.close())
+  assert.equal(reopened.getState().projects[0].clips[0].enhancement, 'failed')
+  assert.deepEqual(Buffer.from(reopened.getClip(input)), wav())
+  const ready = await reopened.enhanceClip(input)
+  assert.equal(ready.enhancement, 'ready')
+  assert.deepEqual(Buffer.from(reopened.getClip(input)), enhancedWav(wav()))
+  assert.deepEqual(Buffer.from(reopened.getClip({ ...input, variant: 'original' })), wav())
 })
 
 test('changes a project recording level without replacing its saved takes', (t) => {
@@ -443,13 +636,15 @@ test('creates VoxCPM2 clones and LoRA voices, and carries instructions through d
       'require("node:fs").writeFileSync(' + JSON.stringify(preview) + ', Buffer.from(' + JSON.stringify(wav().toString('base64')) + ', "base64"))',
       send({ type: 'result', audioPath: preview }),
     ].join('\n')
-  }, { platform: 'linux', arch: 'x64' })
+  }, { platform: 'linux', arch: 'x64' }, { enhanceRecording: async ({ wav: source }) => enhancedWav(source) })
 
   const project = studio.createProject({ name: 'Launch narrator', use: 'commercial', engine: 'voxcpm2' })
   assert.throws(() => save(studio, project, 'N001', 31), /30 seconds/)
   save(studio, project, 'T001', 2)
   assert.throws(() => studio.startTraining({ projectId: project.id }), /held-out listening test/)
   save(studio, project, 'N001', 4)
+  const input = { projectId: project.id, promptId: 'N001' }
+  await studio.enhanceClip(input)
   assert.throws(() => studio.startTraining({ projectId: project.id, trainingMode: 'invalid' }), /valid VoxCPM2/)
 
   const cloned = await waitForJob(studio, studio.startTraining({ projectId: project.id }).id)
@@ -459,17 +654,21 @@ test('creates VoxCPM2 clones and LoRA voices, and carries instructions through d
   assert.equal(cloneRequest.trainingMode, 'clone')
   assert.equal(cloneRequest.epochs, 1)
   assert.deepEqual(cloneRequest.clips.map(({ id }) => id), ['N001'])
+  assert.deepEqual(fs.readFileSync(cloneRequest.clips[0].path), enhancedWav(wav(4)))
   assert.equal(studio.modelDirectory({ modelId: cloned.modelId }), fs.realpathSync(cloneRequest.workDir))
   const voice = studio.getState().models.find(({ id }) => id === cloned.modelId)
   assert.equal(voice.trainingMode, 'clone')
   assert.equal(voice.descriptor, undefined)
   assert.deepEqual(studio.listMcpVoices().find(({ id }) => id === cloned.modelId).languages, ['Auto', 'English'])
 
+  studio.selectClipVariant({ ...input, variant: 'original' })
   const tuned = await waitForJob(studio, studio.startTraining({ projectId: project.id, epochs: 2, trainingMode: 'finetune' }).id)
   assert.equal(tuned.state, 'succeeded', tuned.error)
   assert.equal(tuned.trainingMode, 'finetune')
   assert.equal(requests[1].request.trainingMode, 'finetune')
   assert.equal(requests[1].request.epochs, 2)
+  assert.deepEqual(fs.readFileSync(requests[1].request.clips[0].path), wav(4))
+  assert.deepEqual(fs.readFileSync(cloneRequest.clips[0].path), enhancedWav(wav(4)))
 
   for (const instruction of ['', 'x'.repeat(501), 12]) {
     assert.throws(() => studio.startSynthesis({ modelId: cloned.modelId, text: 'Hello', instruction }), /emotion instruction/)

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import denoiser from '../desktop/denoise.cjs'
 
 const version = '0.11.24'
 const releases = {
@@ -53,6 +54,9 @@ try {
     download(`https://raw.githubusercontent.com/astral-sh/uv/${version}/${license}`, join(output, `uv-${license}.txt`), 30)
   }
   console.log(`Staged uv ${version} for ${targetName}`)
+  await rm(join(output, targetName.startsWith('win32-') ? 'deep-filter' : 'deep-filter.exe'), { force: true })
+  await denoiser.stageDenoiser(output, targetName)
+  console.log(`Staged DeepFilterNet3 for ${targetName}`)
 } finally {
   await rm(scratch, { recursive: true, force: true })
 }

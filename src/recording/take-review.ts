@@ -59,7 +59,7 @@ export function useTakeReview(projectId: string, clips: Clip[]) {
         const version = versions.current.get(clip.id);
         let result: TakeResult;
         try {
-          const bytes = await window.maestro.getClip({ projectId, promptId: clip.id });
+          const bytes = await window.maestro.getClip({ projectId, promptId: clip.id, variant: clip.audioVariant ?? "original" });
           const pcm = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
           const resultData = analyzeTake(pcm, { expressive: clip.style.toLowerCase() !== "neutral" });
           result = {

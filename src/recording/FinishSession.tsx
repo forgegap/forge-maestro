@@ -1,8 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, AudioLines, Check, Headphones, Mic, Play, ScanLine, Square } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, Headphones, Mic, Play, ScanLine } from "lucide-react";
+import type { Clip } from "../contracts";
+import { TakeAudio, type TakeAudioActions } from "./TakeAudio";
 import "./finish-session.css";
 
-export type ReviewClip = {
+export type ReviewClip = Pick<Clip, "enhancement" | "audioVariant"> & {
   id: string;
   text: string;
   style: string;
@@ -33,8 +35,7 @@ type FinishSessionProps = {
   onCheck: () => void;
   soundScan?: { status: "idle" | "checking" | "complete" | "error"; notice?: string };
   onCheckSounds?: () => void;
-  onPlay: (clipId: string, atMs?: number) => void;
-  playingClip: string | null;
+  audioActions: TakeAudioActions;
   onOpenLine: (clipId: string) => void;
 };
 
@@ -55,11 +56,10 @@ function time(milliseconds: number) {
 }
 
 function ReviewTake({
-  clip, playing, onPlay, onOpenLine,
+  clip, audioActions, onOpenLine,
 }: {
   clip: ReviewClip;
-  playing: boolean;
-  onPlay: (id: string, atMs?: number) => void;
+  audioActions: TakeAudioActions;
   onOpenLine: (id: string) => void;
 }) {
   const duration = clip.durationMs;
@@ -91,17 +91,6 @@ function ReviewTake({
       )}
       {clip.checkFailed && <p className="rec-review-unavailable">Couldn't check this take</p>}
       <div className="rec-review-actions">
-        {saved && (
-          <button
-            type="button"
-            className="button button-secondary"
-            aria-label={`${playing ? "Stop" : "Play take"}: ${clip.text}`}
-            onClick={() => onPlay(clip.id)}
-          >
-            {playing ? <Square size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
-            {playing ? "Stop" : "Play take"}
-          </button>
-        )}
         <button
           type="button"
           className="button button-ghost"
@@ -109,6 +98,7 @@ function ReviewTake({
           onClick={() => onOpenLine(clip.id)}
         >{openText}</button>
       </div>
+      {saved && <TakeAudio clip={clip} actions={audioActions} />}
       {!!flags.length && (
         <ul className="rec-review-flags" aria-label="Check findings">
           {flags.map((flag) => (
@@ -118,7 +108,7 @@ function ReviewTake({
                   type="button"
                   className="rec-review-flag"
                   aria-label={`Listen near ${time(flag.atMs)} for ${flag.label}`}
-                  onClick={() => onPlay(clip.id, flag.atMs)}
+                  onClick={() => audioActions.onPlay(clip.id, flag.atMs)}
                 >
                   <Play size={12} aria-hidden="true" />
                   {flag.label} <time>{time(flag.atMs)}</time>
@@ -134,7 +124,7 @@ function ReviewTake({
 
 export function FinishSession({
   mode, clips, totalLines, recordedLines, savedMs, targetMs, scan,
-  onFinish, onReview, onBack, onLongReads, onCheck, soundScan, onCheckSounds, onPlay, playingClip, onOpenLine,
+  onFinish, onReview, onBack, onLongReads, onCheck, soundScan, onCheckSounds, audioActions, onOpenLine,
 }: FinishSessionProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -143,6 +133,7 @@ export function FinishSession({
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const checking = scan.status === "checking";
   const checkingSounds = soundScan?.status === "checking";
+  const pending = clips.filter(clip => clip.enhancement === "pending").length;
 
   useLayoutEffect(() => {
     heading.current?.focus();
@@ -166,6 +157,7 @@ export function FinishSession({
             <div><dt>{targetMs === undefined ? "Training lines saved" : "Training prompts saved"}</dt><dd>{recordedLines} of {totalLines}</dd></div>
             <div><dt>Saved audio</dt><dd>{time(savedMs)}{targetMs !== undefined && ` / ${time(targetMs)}`}</dd></div>
           </dl>
+          {pending > 0 && <p role="status">Removing noise from {pending} {pending === 1 ? "take" : "takes"}. You can review them while enhancement finishes.</p>}
           <div className="rec-finish-actions">
             <button type="button" className="button button-primary" onClick={onFinish}>
               Finish session
@@ -205,7 +197,8 @@ export function FinishSession({
             Back to recording
           </button>
           <h1 id={headingId} ref={heading} tabIndex={-1}>Review recordings</h1>
-          <p>Play your takes or check them for possible recording issues.</p>
+          <p>Compare original and enhanced takes, choose training audio and check for recording issues.</p>
+          {pending > 0 && <p className="rec-review-notice" role="status">Removing noise from {pending} {pending === 1 ? "take" : "takes"}…</p>}
         </div>
         <button type="button" className="button button-primary" onClick={onFinish}>
           Finish session
@@ -274,7 +267,7 @@ export function FinishSession({
       </div>
       {filtered.length > 0 ? (
         <ol ref={list} className="rec-review-takes" aria-label="Recording lines">
-          {filtered.map(clip => <ReviewTake key={clip.id} clip={clip} playing={playingClip === clip.id} onPlay={onPlay} onOpenLine={onOpenLine} />)}
+          {filtered.map(clip => <ReviewTake key={clip.id} clip={clip} audioActions={audioActions} onOpenLine={onOpenLine} />)}
         </ol>
       ) : (
         <p className="rec-review-empty">

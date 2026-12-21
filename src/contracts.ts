@@ -15,7 +15,13 @@ export type NarrationSettings = { speed?: number; energy?: number; pauseMs?: num
 export type DialogueTurn = { modelId: string; text: string; style?: string; language?: string; narration?: NarrationSettings; instruction?: string }
 export type VoiceProfileInput = { modelId: string; name: string; labels: VoiceLabel[] }
 export type VoiceEffectInput = { modelId: string; effect: 'laughs' }
-export type Clip = { id: string; text: string; style: string; durationMs: number }
+export type AudioVariant = 'original' | 'enhanced'
+export type Clip = {
+  id: string; text: string; style: string; durationMs: number
+  recordingId?: string
+  enhancement?: 'pending' | 'ready' | 'failed'
+  audioVariant?: AudioVariant
+}
 export type Project = {
   recordingLevel?: RecordingLevel
   id: string
@@ -74,7 +80,9 @@ export interface Maestro {
   createProject(input: { name: string; use: Use; engine: Engine; labels?: VoiceLabel[] }): Promise<Project>
   saveClip(input: { projectId: string; promptId: string; text: string; style: string; durationMs: number; wav: ArrayBuffer }): Promise<Clip>
   setRecordingLevel(input: { projectId: string; level: RecordingLevel }): Promise<Project>
-  getClip(input: { projectId: string; promptId: string }): Promise<ArrayBuffer | Uint8Array>
+  getClip(input: { projectId: string; promptId: string; variant?: AudioVariant }): Promise<ArrayBuffer | Uint8Array>
+  selectClipVariant(input: { projectId: string; promptId: string; variant: AudioVariant }): Promise<Clip>
+  enhanceClip(input: { projectId: string; promptId: string }): Promise<Clip>
   checkTakeSounds(input: { projectId: string; clipIds: string[] }): Promise<Record<string, { label: string; atMs: number }[]>>
   getDeviceReadiness(input: { engine: Engine; trainingMode?: TrainingMode }): Promise<DeviceReadinessReport>
   startPreparation(input: { engine: Engine | 'kokoro' }): Promise<Job>

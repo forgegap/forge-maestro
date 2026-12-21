@@ -98,8 +98,10 @@ jobs:
           test "$(uname -m)" = "$MAC_CPU"
           test "$(lipo -archs "$executable")" = "$MAC_CPU"
           test "$(lipo -archs "$resources/bin/uv")" = "$MAC_CPU"
+          test "$(lipo -archs "$resources/bin/deep-filter")" = "$MAC_CPU"
           codesign --verify --deep --strict "$app"
           "$resources/bin/uv" --version
+          MAESTRO_TEST_DEEP_FILTER="$PWD/$resources/bin/deep-filter" node --test desktop/denoise.test.cjs
           MAESTRO_SMOKE=1 "$executable"
           node scripts/smoke-mcp.mjs "$executable" "$resources"
       - name: Train a sample voice on Intel macOS
@@ -122,6 +124,9 @@ jobs:
           $app = Start-Process -FilePath (Join-Path $installDir 'ForgeMaestro.exe') -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit $app.ExitCode }
           node scripts/smoke-mcp.mjs (Join-Path $installDir 'ForgeMaestro.exe') (Join-Path $installDir 'resources')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:MAESTRO_TEST_DEEP_FILTER = Join-Path $installDir 'resources/bin/deep-filter.exe'
+          node --test desktop/denoise.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

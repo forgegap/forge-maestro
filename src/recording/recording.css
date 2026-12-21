@@ -448,3 +448,32 @@
 }
 
 .rec-capture-view[hidden] { display: none; }
+
+.rec-take-audio {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.rec-take-audio-status, .rec-take-audio-controls, .rec-take-preview, .rec-take-selection > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+.rec-take-audio-status { justify-content: space-between; font-size: 12px; color: var(--muted); }
+.rec-take-audio-status > span:first-child { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: var(--ink); }
+.rec-take-audio-status > span:first-child svg { color: var(--accent-ink); }
+.rec-take-audio-controls { justify-content: space-between; }
+.rec-take-preview .button { min-height: 30px; padding: 6px 9px; font-size: 12px; }
+.rec-take-selection { border: 0; padding: 0; margin: 0; min-width: 0; }
+.rec-take-selection legend { padding: 0; margin-bottom: 3px; color: var(--muted); font-size: 11px; }
+.rec-take-selection label { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; cursor: pointer; }
+.rec-take-selection input { margin: 0; accent-color: var(--accent); }
+.rec-take-selection:disabled label { cursor: default; }
+.rec-import-saved-row { display: grid; }
+.rec-import-saved-row .rec-take-audio { margin-top: 0; }
