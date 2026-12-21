@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { AudioLines, FileAudio, Play, Plus, Square, Trash2 } from 'lucide-react'
+import { AudioLines, ChevronDown, FileAudio, Play, Plus, Square, Trash2 } from 'lucide-react'
 import { SelectField } from '../ui/SelectField'
-import { StudioInfo } from '../ui/StudioInfo'
 import type { ProfileVoice } from './ScriptCues'
 import './voice.css'
 
@@ -51,28 +50,30 @@ export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange,
       Voice name
       <input id={nameId} className="field" value={name} onChange={event => onNameChange(event.target.value)} placeholder="My voice" maxLength={64} required disabled={disabled} />
     </label>
-    <fieldset className="voice-labels" ref={rows} disabled={disabled}>
-      <legend>Labels <span>Optional</span></legend>
-      {labels.map((entry, index) => {
-        const custom = customRows.includes(index) || Boolean(entry.label && !presetLabels.includes(entry.label))
-        const number = index + 1
-        return <div className="voice-label-row" key={index}>
-          <div className="voice-label-key">
-            <SelectField aria-label={'Label ' + number} value={custom ? customLabelOption : entry.label} onChange={event => chooseKey(index, event.target.value)}>
-              <option value="" disabled>Choose a label</option>
-              {presetLabels.map(label => <option key={label}>{label}</option>)}
-              <option value={customLabelOption}>Custom</option>
-            </SelectField>
-            {custom && <input className="field" aria-label={'Custom label ' + number} maxLength={40} placeholder="Custom label" value={entry.label} onChange={event => updateLabel(index, { label: event.target.value })} />}
+    <details className="voice-disclosure voice-label-disclosure">
+      <summary><span>Labels</span><span className="voice-disclosure-count">{labels.length || 'Optional'}</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
+      <fieldset className="voice-labels voice-disclosure-body" aria-label="Voice labels" ref={rows} disabled={disabled}>
+        {labels.map((entry, index) => {
+          const custom = customRows.includes(index) || Boolean(entry.label && !presetLabels.includes(entry.label))
+          const number = index + 1
+          return <div className="voice-label-row" key={index}>
+            <div className="voice-label-key">
+              <SelectField aria-label={'Label ' + number} value={custom ? customLabelOption : entry.label} onChange={event => chooseKey(index, event.target.value)}>
+                <option value="" disabled>Choose a label</option>
+                {presetLabels.map(label => <option key={label}>{label}</option>)}
+                <option value={customLabelOption}>Custom</option>
+              </SelectField>
+              {custom && <input className="field" aria-label={'Custom label ' + number} maxLength={40} placeholder="Custom label" value={entry.label} onChange={event => updateLabel(index, { label: event.target.value })} />}
+            </div>
+            <input className="field" aria-label={'Value for label ' + number} maxLength={80} placeholder="Value" value={entry.value} onChange={event => updateLabel(index, { value: event.target.value })} />
+            <button type="button" className="icon-button" aria-label={'Remove label ' + number} onClick={() => removeLabel(index)}>
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
           </div>
-          <input className="field" aria-label={'Value for label ' + number} maxLength={80} placeholder="Value" value={entry.value} onChange={event => updateLabel(index, { value: event.target.value })} />
-          <button type="button" className="icon-button" aria-label={'Remove label ' + number} onClick={() => removeLabel(index)}>
-            <Trash2 size={16} aria-hidden="true" />
-          </button>
-        </div>
-      })}
-      <button type="button" className="button button-ghost" onClick={addLabel} disabled={labels.length >= maxLabels}><Plus size={16} aria-hidden="true" /> Add label</button>
-    </fieldset>
+        })}
+        <button type="button" className="button button-ghost" onClick={addLabel} disabled={labels.length >= maxLabels}><Plus size={16} aria-hidden="true" /> Add label</button>
+      </fieldset>
+    </details>
   </div>
 }
 
@@ -188,34 +189,37 @@ function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveD
     }
   }
 
-  return <section className="card voice-profile" aria-label="Voice profile">
-    <header className="voice-feature-title">
-      <span className="section-icon"><AudioLines size={21} aria-hidden="true" /></span>
-      <div className="title-line"><h2>Voice profile</h2><StudioInfo topic="profile" /></div>
-    </header>
-    <form className="voice-profile-form" onSubmit={event => void save(event)}>
-      <VoiceProfileFields name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={Boolean(pending)} />
-      <button type="submit" className="button button-primary" disabled={!name.trim() || Boolean(pending)}>{pending === 'profile' ? 'Saving…' : 'Save profile'}</button>
-    </form>
-    <div className="voice-effects">
-      <div>
-        <h3>Laugh take</h3>
-        <p>{hasTake ? 'Use [laughs] in a script to play this recording.' : 'Import a WAV of your laugh to use in scripts.'}</p>
+  return <details className="card voice-profile" aria-label="Voice profile">
+    <summary className="voice-profile-summary">
+      <AudioLines size={20} aria-hidden="true" />
+      <h2>Voice profile</h2>
+      <ChevronDown size={16} className="voice-disclosure-chevron" aria-hidden="true" />
+    </summary>
+    <div className="voice-profile-body">
+      <form className="voice-profile-form" onSubmit={event => void save(event)}>
+        <VoiceProfileFields name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={Boolean(pending)} />
+        <button type="submit" className="button button-primary" disabled={!name.trim() || Boolean(pending)}>{pending === 'profile' ? 'Saving…' : 'Save profile'}</button>
+      </form>
+      <div className="voice-effects">
+        <div>
+          <h3>Laugh take</h3>
+          <p>{hasTake ? 'Available as [laughs] in scripts.' : 'Add a laugh cue from a WAV.'}</p>
+        </div>
+        <div className="voice-button-row">
+          {hasTake && onPlayEffect && <button type="button" className="button button-ghost" disabled={Boolean(pending)} onClick={() => void playTake()}>
+            {playing ? <Square size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{playing ? 'Stop' : 'Play take'}
+          </button>}
+          <button type="button" className="button button-secondary" disabled={Boolean(pending)} onClick={() => input.current?.click()}>
+            <FileAudio size={16} aria-hidden="true" /> {hasTake ? 'Replace WAV' : 'Import WAV'}
+          </button>
+          <input hidden ref={input} type="file" accept=".wav,audio/wav,audio/x-wav" aria-label="Import a laugh WAV" onChange={event => void importTake(event)} />
+        </div>
       </div>
-      <div className="voice-button-row">
-        {hasTake && onPlayEffect && <button type="button" className="button button-ghost" disabled={Boolean(pending)} onClick={() => void playTake()}>
-          {playing ? <Square size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{playing ? 'Stop' : 'Play take'}
-        </button>}
-        <button type="button" className="button button-secondary" disabled={Boolean(pending)} onClick={() => input.current?.click()}>
-          <FileAudio size={16} aria-hidden="true" /> {hasTake ? 'Replace WAV' : 'Import WAV'}
-        </button>
-        <input hidden ref={input} type="file" accept=".wav,audio/wav,audio/x-wav" aria-label="Import a laugh WAV" onChange={event => void importTake(event)} />
-      </div>
+      {onSaveDelivery && model.engine !== 'qwen' && <VoiceDeliveryForm model={model} onSave={onSaveDelivery} />}
+      {status && !error && <p className="success-note" role="status">{status}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </div>
-    {onSaveDelivery && model.engine !== 'qwen' && <VoiceDeliveryForm model={model} onSave={onSaveDelivery} />}
-    {status && !error && <p className="success-note" role="status">{status}</p>}
-    {error && <p className="error" role="alert">{error}</p>}
-  </section>
+  </details>
 }
 
 function VoiceDeliveryForm({ model, onSave }: {
@@ -265,10 +269,10 @@ function VoiceDeliveryForm({ model, onSave }: {
     }
   }
 
-  return <details className="voice-delivery">
-    <summary>Add a delivery</summary>
-    <form className="voice-profile-form" onSubmit={event => void save(event)}>
-      <p className="muted">Record a reference in the delivery you want. Its name becomes a cue you can insert in scripts.</p>
+  return <details className="voice-delivery voice-disclosure">
+    <summary><span>Add a delivery</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
+    <form className="voice-profile-form voice-disclosure-body" onSubmit={event => void save(event)}>
+      <p className="muted">Use the cue name in scripts.</p>
       <label className="voice-field">
         Cue name
         <input className="field" value={name} onChange={event => setName(event.target.value)} placeholder="e.g. building tension" maxLength={40} required disabled={saving} />

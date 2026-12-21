@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Studio } = require('./studio.cjs')
+const { enhanceRecording } = require('./denoise.cjs')
 const { checkDeviceReadiness } = require('./device.cjs')
 const { AUDIO_FORMATS, exportAudio } = require('./audio-export.cjs')
 const { createSoundReview } = require('./sound-review.cjs')
@@ -66,6 +67,8 @@ function registerIpc(renderer) {
     setRecordingLevel: (args) => studio.setRecordingLevel(args),
     saveClip: (args) => studio.saveClip(args),
     getClip: (args) => studio.getClip(args),
+    enhanceClip: (args) => studio.enhanceClip(args),
+    selectClipVariant: (args) => studio.selectClipVariant(args),
     checkTakeSounds: (args) => soundReview.check(args),
     getDeviceReadiness: ({ engine, trainingMode }) => deviceReadiness(engine, trainingMode),
     startPreparation: async ({ engine }) => {
@@ -242,6 +245,7 @@ if (!app.requestSingleInstanceLock()) {
       directory: path.join(app.getPath('userData'), 'studio'),
       runner: path.join(resources, 'runners', 'runner.py'),
       resources,
+      enhanceRecording,
     })
     soundReview = createSoundReview(studio)
     mcp = new McpBridge({ userData: app.getPath('userData'), studio })

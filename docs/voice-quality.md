@@ -6,6 +6,10 @@ Professional targets 30 minutes of saved training audio across 260 prompts. It e
 
 Record with consistent microphone placement. Follow the delivery cues in your own voice, preserve natural changes in pitch and pace and use exact transcripts. Review takes for clipping, noise and incomplete readings before training. Save a clean 3–10 second reference for GPT-SoVITS.
 
+## Background noise removal
+
+Maestro uses [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet) on your computer to reduce noise in recorded and imported takes. The original is retained. Listen to both versions and select the one that best preserves your voice for cloning or fine-tuning. Re-record takes with clipping, heavy distortion or competing speech if enhancement cannot recover clear speech.
+
 ## English coverage
 
 The [pinned CMUdict](https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690) audit counts standard English phonemes and adjacent phoneme pairs within words, ignoring stress. Professional includes both short prompts and long reads.

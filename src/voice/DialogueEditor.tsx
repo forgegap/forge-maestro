@@ -222,10 +222,10 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
         onChange={event => onChange({ text: event.target.value })}
       />
     </label>
-    <ScriptCues model={model} text={turn.text} textareaRef={text} onChange={value => onChange({ text: value })} />
-    {model?.engine === 'voxcpm2' && <EmotionInstructions value={turn.instruction}
+    <ScriptCues presentation="dialogue" model={model} text={turn.text} textareaRef={text} onChange={value => onChange({ text: value })} />
+    {model?.engine === 'voxcpm2' && <EmotionInstructions presentation="dialogue" value={turn.instruction}
       onChange={instruction => onChange({ instruction })} disabled={busy} />}
-    <NarrationControls value={turn.narration} onChange={narration => onChange({ narration })}
+    <NarrationControls presentation="dialogue" value={turn.narration} onChange={narration => onChange({ narration })}
       disabled={busy || !model} hasReference={Boolean(model?.styles.length)} />
   </li>
 }

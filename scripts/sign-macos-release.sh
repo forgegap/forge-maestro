@@ -113,19 +113,22 @@ verify_app() {
   local app="$mount_dir/ForgeMaestro.app"
   local executable="$app/Contents/MacOS/ForgeMaestro"
   local uv="$app/Contents/Resources/bin/uv"
+  local denoiser="$app/Contents/Resources/bin/deep-filter"
   codesign --verify --deep --strict --verbose=2 "$app"
   verify_publisher "$app" executable
   codesign --verify --strict --verbose=2 "$uv"
   verify_publisher "$uv" executable
-  if [[ "$(lipo -archs "$executable")" != "$mac_cpu" || "$(lipo -archs "$uv")" != "$mac_cpu" ]]; then
-    printf 'Expected %s app executable and uv in the disk image.\n' "$mac_cpu" >&2
+  codesign --verify --strict --verbose=2 "$denoiser"
+  verify_publisher "$denoiser" executable
+  if [[ "$(lipo -archs "$executable")" != "$mac_cpu" || "$(lipo -archs "$uv")" != "$mac_cpu" || "$(lipo -archs "$denoiser")" != "$mac_cpu" ]]; then
+    printf 'Expected %s app executable, uv and DeepFilterNet in the disk image.\n' "$mac_cpu" >&2
     return 1
   fi
 }
 
 sign_dmg() {
-  if [[ "$(lipo -archs build/runtime/uv)" != "$mac_cpu" ]]; then
-    printf 'Stage uv for darwin-%s before signing.\n' "$target_arch" >&2
+  if [[ "$(lipo -archs build/runtime/uv)" != "$mac_cpu" || "$(lipo -archs build/runtime/deep-filter)" != "$mac_cpu" ]]; then
+    printf 'Stage the native runtimes for darwin-%s before signing.\n' "$target_arch" >&2
     return 1
   fi
   local entitlements="$scratch/entitlements.plist"
@@ -217,6 +220,7 @@ notarize_dmg() {
   spctl --assess --type execute --verbose=4 "$app"
   MAESTRO_SMOKE=1 "$app/Contents/MacOS/ForgeMaestro"
   node scripts/smoke-mcp.mjs "$app/Contents/MacOS/ForgeMaestro" "$app/Contents/Resources"
+  MAESTRO_TEST_DEEP_FILTER="$app/Contents/Resources/bin/deep-filter" node --test desktop/denoise.test.cjs
   unmount_dmg
   (cd release && shasum -a 256 "${dmg##*/}" > SHA256SUMS-mac)
 }

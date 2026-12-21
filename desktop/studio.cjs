@@ -14,6 +14,7 @@ const KOKORO_VOICES = new Map([
   ['am_adam', 'Adam'], ['bf_emma', 'Emma'], ['bm_george', 'George'],
 ].map(([voice, name]) => [`kokoro-${voice}`, { name: `Kokoro ${name}`, voice }]))
 const MAX_CLIP_BYTES = 24 * 1024 * 1024
+const MAX_PENDING_ENHANCEMENTS = 256
 const MAX_AUDIO_BYTES = 192 * 1024 * 1024
 const MAX_SCRIPT_CHARS = 20_000
 const MAX_INSTRUCTION_CHARS = 500
@@ -171,14 +172,14 @@ function identifier(value) {
   return value
 }
 
-function readWavDuration(bytes) {
+function readWavInfo(bytes) {
   if (bytes.length < 44 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WAVE') {
     throw new Error('The recording must be a PCM WAV file.')
   }
   if (bytes.readUInt32LE(4) !== bytes.length - 8) {
     throw new Error('The recording has an incomplete WAV header.')
   }
-  let byteRate = 0
+  let formatInfo
   let dataLength = 0
   for (let offset = 12; offset + 8 <= bytes.length;) {
     const type = bytes.toString('ascii', offset, offset + 4)
@@ -193,13 +194,19 @@ function readWavDuration(bytes) {
       if (format !== 1 || channels < 1 || channels > 2 || sampleRate < 8000 || sampleRate > 96000 || ![16, 24, 32].includes(bits)) {
         throw new Error('The recording must use 16-bit, 24-bit, or 32-bit PCM samples.')
       }
-      byteRate = sampleRate * channels * bits / 8
+      formatInfo = { sampleRate, channels, bits, frameBytes: channels * bits / 8 }
     }
     if (type === 'data') dataLength = length
     offset = start + length + (length % 2)
   }
-  if (!byteRate || !dataLength) throw new Error('The recording contains no audio.')
-  return Math.round(dataLength / byteRate * 1000)
+  if (!formatInfo || !dataLength) throw new Error('The recording contains no audio.')
+  const frames = dataLength / formatInfo.frameBytes
+  if (!Number.isInteger(frames)) throw new Error('The recording contains an incomplete PCM sample frame.')
+  return { ...formatInfo, frames, durationMs: Math.round(frames / formatInfo.sampleRate * 1000) }
+}
+
+function readWavDuration(bytes) {
+  return readWavInfo(bytes).durationMs
 }
 
 function pathInside(root, entry) {
@@ -315,14 +322,19 @@ class Studio extends EventEmitter {
   #state
   #active = null
   #pendingPersist = null
+  #enhancementJobs = new Map()
+  #enhancementTail = Promise.resolve()
+  #enhancementStop = new AbortController()
 
-  constructor({ directory, runner, resources, runtime = { platform: process.platform, arch: process.arch }, launch = spawn }) {
+  constructor({ directory, runner, resources, runtime = { platform: process.platform, arch: process.arch }, launch = spawn, enhanceRecording }) {
     super()
     this.directory = privateDirectory(path.resolve(directory))
     this.file = path.join(this.directory, 'studio.json')
     this.runner = runner
     this.runtime = runtime
     this.launch = launch
+    this.resources = resources
+    this.enhanceRecording = enhanceRecording
     this.uv = selectUv(resources)
     this.kokoroSeed = resources && path.join(resources, 'bin', 'kokoro.zip')
     this.dataDir = privateDirectory(path.join(this.directory, 'engine-data'))
@@ -343,6 +355,14 @@ class Studio extends EventEmitter {
         finishedAt: clock(),
       })
       recovered = true
+    }
+    for (const project of this.#state.projects) {
+      for (const clip of project.clips) {
+        if (clip.enhancement !== 'pending') continue
+        clip.enhancement = 'failed'
+        clip.audioVariant = 'original'
+        recovered = true
+      }
     }
     if (recovered) this.#persist()
   }
@@ -433,6 +453,27 @@ class Studio extends EventEmitter {
     return this.getState().projects.find(({ id }) => id === project.id)
   }
 
+  #clip(project, promptId) {
+    const id = identifier(promptId)
+    const clip = project.clips.find((record) => record.id === id)
+    if (!clip) throw new Error('This take has not been recorded.')
+    return clip
+  }
+
+  #clipFile(directory, clip, variant) {
+    const stem = identifier(clip.id) + (clip.recordingId ? `.${identifier(clip.recordingId)}` : '')
+    return path.join(directory, stem + (variant === 'enhanced' ? '.enhanced.wav' : '.wav'))
+  }
+
+  #removeClipFiles(directory, clip) {
+    try {
+      fs.rmSync(this.#clipFile(directory, clip, 'original'), { force: true })
+      fs.rmSync(this.#clipFile(directory, clip, 'enhanced'), { force: true })
+    } catch (error) {
+      this.emit('storage-error', error)
+    }
+  }
+
   saveClip({ projectId, promptId, text, style, wav }) {
     const project = this.#project(projectId)
     const id = identifier(promptId)
@@ -442,29 +483,133 @@ class Studio extends EventEmitter {
       text: string(text, 'transcript', 4000),
       style: string(style, 'style', 120),
       durationMs: readWavDuration(bytes),
+      recordingId: randomUUID(),
     }
     if (project.engine === 'voxcpm2' && clip.durationMs > 30_000) {
       throw new Error('Keep VoxCPM2 recordings within 30 seconds per take.')
     }
+    if (this.enhanceRecording) {
+      clip.enhancement = this.#enhancementJobs.size < MAX_PENDING_ENHANCEMENTS ? 'pending' : 'failed'
+      if (clip.enhancement === 'failed') clip.audioVariant = 'original'
+    }
     const directory = privateDirectory(this.#clipDirectory(project.id))
-    atomicWrite(path.join(directory, `${id}.wav`), bytes)
+    atomicWrite(this.#clipFile(directory, clip, 'original'), bytes)
     const oldIndex = project.clips.findIndex((record) => record.id === id)
+    const previous = project.clips[oldIndex]
     if (oldIndex < 0) project.clips.push(clip)
     else project.clips[oldIndex] = clip
-    this.#persist()
+    try {
+      this.#persist()
+    } catch (error) {
+      if (previous) project.clips[oldIndex] = previous
+      else project.clips.pop()
+      this.#removeClipFiles(directory, clip)
+      throw error
+    }
+    if (previous) this.#removeClipFiles(directory, previous)
+    if (clip.enhancement === 'pending') this.#queueEnhancement(project, clip)
     return { ...clip }
   }
 
-  clipPath({ projectId, promptId }) {
+  clipPath({ projectId, promptId, variant }) {
     const project = this.#project(projectId)
-    const id = identifier(promptId)
-    if (!project.clips.some((clip) => clip.id === id)) throw new Error('This take has not been recorded.')
+    const clip = this.#clip(project, promptId)
+    const selected = variant === undefined ? clip.audioVariant ?? 'original' : variant
+    if (!['original', 'enhanced'].includes(selected)) throw new Error('Choose an available recording version.')
+    if (selected === 'enhanced' && clip.enhancement !== 'ready') {
+      throw new Error('Background noise removal has not finished for this take.')
+    }
     const directory = this.#clipDirectory(project.id)
-    return audioPath(directory, path.join(directory, `${id}.wav`), MAX_CLIP_BYTES)
+    return audioPath(directory, this.#clipFile(directory, clip, selected), MAX_CLIP_BYTES)
   }
 
   getClip(input) {
     return readAudio(this.clipPath(input))
+  }
+
+  selectClipVariant({ projectId, promptId, variant }) {
+    const project = this.#project(projectId)
+    const clip = this.#clip(project, promptId)
+    if (!['original', 'enhanced'].includes(variant)) throw new Error('Choose an available recording version.')
+    this.clipPath({ projectId, promptId, variant })
+    const previous = clip.audioVariant
+    clip.audioVariant = variant
+    try {
+      this.#persist()
+    } catch (error) {
+      if (previous === undefined) delete clip.audioVariant
+      else clip.audioVariant = previous
+      throw error
+    }
+    return { ...clip }
+  }
+
+  enhanceClip({ projectId, promptId }) {
+    const project = this.#project(projectId)
+    const clip = this.#clip(project, promptId)
+    if (clip.enhancement === 'ready') return Promise.resolve({ ...clip })
+    const pending = this.#enhancementJobs.get(clip)
+    if (pending) return pending
+    if (!this.enhanceRecording || this.#enhancementStop.signal.aborted) throw new Error('Background noise removal is unavailable.')
+    if (this.#enhancementJobs.size >= MAX_PENDING_ENHANCEMENTS) {
+      throw new Error('Wait for pending background noise removal before trying another take.')
+    }
+    this.clipPath({ projectId, promptId, variant: 'original' })
+    const previous = { enhancement: clip.enhancement, audioVariant: clip.audioVariant }
+    clip.enhancement = 'pending'
+    delete clip.audioVariant
+    try {
+      this.#persist()
+    } catch (error) {
+      if (previous.enhancement === undefined) delete clip.enhancement
+      else clip.enhancement = previous.enhancement
+      if (previous.audioVariant !== undefined) clip.audioVariant = previous.audioVariant
+      throw error
+    }
+    return this.#queueEnhancement(project, clip)
+  }
+
+  #queueEnhancement(project, clip) {
+    const signal = this.#enhancementStop.signal
+    const current = () => project.clips.find((record) => record.id === clip.id)
+    const operation = this.#enhancementTail.then(async () => {
+      if (current() !== clip) return { ...current() }
+      try {
+        signal.throwIfAborted()
+        const wav = fs.readFileSync(this.clipPath({ projectId: project.id, promptId: clip.id, variant: 'original' }))
+        const result = await this.enhanceRecording({ wav, root: this.dataDir, resources: this.resources, signal })
+        signal.throwIfAborted()
+        if (current() !== clip) return { ...current() }
+        const enhanced = wavBytes(result, MAX_CLIP_BYTES)
+        const originalInfo = readWavInfo(wav)
+        const enhancedInfo = readWavInfo(enhanced)
+        if (enhancedInfo.frames !== originalInfo.frames || enhancedInfo.sampleRate !== originalInfo.sampleRate ||
+            enhancedInfo.channels !== originalInfo.channels || enhancedInfo.bits !== 16) {
+          throw new Error('The enhanced recording has a different format or duration.')
+        }
+        atomicWrite(this.#clipFile(this.#clipDirectory(project.id), clip, 'enhanced'), enhanced)
+        clip.enhancement = 'ready'
+        clip.audioVariant ??= 'enhanced'
+      } catch {
+        if (current() !== clip) return { ...current() }
+        clip.enhancement = 'failed'
+        clip.audioVariant = 'original'
+      }
+      try {
+        this.#persist()
+      } catch (error) {
+        clip.enhancement = 'failed'
+        clip.audioVariant = 'original'
+        this.emit('change', this.getState())
+        throw error
+      }
+      return { ...clip }
+    })
+    this.#enhancementJobs.set(clip, operation)
+    this.#enhancementTail = operation.catch((error) => this.emit('storage-error', error))
+    const finished = () => this.#enhancementJobs.delete(clip)
+    void operation.then(finished, finished)
+    return operation
   }
 
   saveVoiceProfile({ modelId, name, labels }) {
@@ -607,6 +752,9 @@ class Studio extends EventEmitter {
     if (!Number.isInteger(epochs) || epochs < 1 || epochs > 1000) throw new Error('Choose between 1 and 1,000 epochs.')
     const clips = project.clips.filter(({ id }) => !/^T\d/i.test(id))
     if (clips.length === 0) throw new Error('Record a take outside the held-out listening test before training.')
+    if (clips.some(({ enhancement }) => enhancement === 'pending')) {
+      throw new Error('Wait for background noise removal to finish before training.')
+    }
     if (trainingMode && !clips.some(({ durationMs }) => durationMs >= 1000)) {
       throw new Error('Record at least one take lasting a second or longer to create a VoxCPM2 voice.')
     }
@@ -616,10 +764,9 @@ class Studio extends EventEmitter {
     const { job, workDir } = this.#prepareJob(project.id, 'training')
     job.engine = project.engine
     if (trainingMode) job.trainingMode = trainingMode
-    const clipDir = this.#clipDirectory(project.id)
     const snapshot = privateDirectory(path.join(workDir, 'recordings'))
     const trainingClips = clips.map((clip) => {
-      const source = pathInside(clipDir, path.join(clipDir, `${identifier(clip.id)}.wav`))
+      const source = this.clipPath({ projectId: project.id, promptId: clip.id })
       const destination = path.join(snapshot, `${clip.id}.wav`)
       try {
         fs.linkSync(source, destination)
@@ -982,6 +1129,7 @@ class Studio extends EventEmitter {
   }
 
   async close() {
+    this.#enhancementStop.abort()
     const active = this.#active
     if (active) {
       if (ACTIVE.has(active.job.state)) this.cancelJob({ jobId: active.job.id })
@@ -995,6 +1143,7 @@ class Studio extends EventEmitter {
         clearTimeout(timer)
       }
     }
+    await this.#enhancementTail
     if (this.#pendingPersist) this.#persist()
   }
 

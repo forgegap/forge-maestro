@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, AudioLines, BriefcaseBusiness,
-  Check, ChevronDown, CircleHelp, Download, FileUp, FolderOpen, HardDrive, House, Library, MessagesSquare, Mic,
-  Monitor, Moon, Plug, Plus, Radio, Sparkles, Sun, UserRound, Volume2, X,
+  Check, ChevronDown, CircleHelp, Download, FileUp, FolderOpen, HardDrive, Headphones, House, Library, MessagesSquare, Mic,
+  Moon, Plug, Plus, Sun, UserRound, Volume2, X,
 } from 'lucide-react'
 import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react'
 import { availableEngines, defaultEngine, engines, isIntelMac } from './catalog'
@@ -10,8 +10,8 @@ import { MAX_SCRIPT_CHARS } from './contracts'
 import type { AudioFormat, DialogueTurn, Engine, Job, Model, NarrationSettings, Studio, TrainingMode, Use, VoiceLabel } from './contracts'
 import { HomeVoiceNote } from './home/HomeVoiceNote'
 import { IntegrationsPage } from './integrations/IntegrationsPage'
-import { ModelChoices, estimateModelChoice } from './setup/ModelChoices'
-import { RecordingExamplePreparation } from './setup/RecordingExamplePreparation'
+import { ModelChoices } from './setup/ModelChoices'
+import { RecordingExamplePreparation, recordingExamplePreparation } from './setup/RecordingExamplePreparation'
 import { DeviceReadinessPanel } from './device/DeviceReadiness'
 import type { DeviceReadinessReport } from './device/DeviceReadiness'
 import { MotionStep } from './ui/MotionStep'
@@ -29,7 +29,6 @@ import { VoiceProfileEditor, VoiceProfileFields } from './voice/VoiceProfile'
 import RecordingSession from './recording/RecordingSession'
 import { evaluationPrompts, longPromptsForLevel, promptsForLevel } from './recording/corpus'
 import { JobTiming, TrainingOptions } from './training/JobTiming'
-import { formatElapsed } from './training/job-timing'
 
 type Page = 'setup' | 'overview' | 'record' | 'train' | 'library' | 'dialogue' | 'integrations'
 
@@ -131,7 +130,7 @@ function ModelPreparation({ engine, jobs, device, runtime, run }: {
 }) {
   const latest = jobs.find(job => job.kind === 'preparation' && job.engine === engine)
   const [starting, setStarting] = useState(false)
-  const downloaded = latest?.state === 'succeeded' && device.report?.limits.cachedAssets === true
+  const downloaded = device.report?.limits.cachedAssets === true
 
   if (latest && isActive(latest)) {
     return <JobCard job={latest} label={'Preparing ' + engines[engine].name} history={jobs} runtime={runtime}
@@ -139,9 +138,7 @@ function ModelPreparation({ engine, jobs, device, runtime, run }: {
   }
 
   if (downloaded) {
-    const elapsed = Date.parse(latest.finishedAt ?? '') - Date.parse(latest.createdAt)
-    return <p className="success-note" role="status"><Check size={16} /> Model files are ready on this device.
-      {latest.timing && elapsed >= 1000 ? ` Preparation took ${formatElapsed(elapsed)}.` : ''}</p>
+    return <p className="success-note model-preparation-ready" role="status"><Check size={16} /> Model files ready</p>
   }
 
   async function prepare() {
@@ -153,18 +150,14 @@ function ModelPreparation({ engine, jobs, device, runtime, run }: {
     }
   }
 
-  return <section className="card train-card" aria-label="Prepare model downloads">
-    <div className="card-title">
-      <span className="section-icon"><Download size={21} /></span>
-      <div><h2>Prepare model files</h2><p>Download the model and runtime now. You can keep recording while they download.</p></div>
+  return <section className="card compact-section" aria-label="Model files">
+    <div className="compact-section-row">
+      <div className="compact-section-title"><Download size={19} aria-hidden="true" /><div><h2>Model files</h2><p>Download now or during training.</p></div></div>
+      <button className="button button-secondary" type="button" disabled={
+        starting || device.checking || device.report?.ready !== true || jobs.some(isActive)
+      } onClick={() => void prepare()}>{starting ? 'Starting…' : latest?.state === 'failed' ? 'Retry download' : 'Download'}</button>
     </div>
-    {device.report?.ready && !device.report.limits.cachedAssets && <p className="muted">
-      {engine === 'voxcpm2' ? 'Download time depends on your connection.' : `${estimateModelChoice(engine, runtime, device.report).setup} for setup. Your connection speed can change this.`}
-    </p>}
     {latest?.state === 'failed' && <p className="error" role="alert">{latest.error}</p>}
-    <button className="button button-secondary" type="button" disabled={
-      starting || device.checking || device.report?.ready !== true || jobs.some(isActive)
-    } onClick={() => void prepare()}><Download size={17} /> {starting ? 'Starting…' : latest?.state === 'failed' ? 'Retry downloads' : 'Prepare model'}</button>
   </section>
 }
 
@@ -184,6 +177,7 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const preparation = jobs.find(job => job.kind === 'preparation' && job.engine === engine)
+  const examples = recordingExamplePreparation(jobs)
   const device = useReadiness(engine, step === 2, preparation?.finishedAt)
 
   function pickUse(next: Use) {
@@ -242,17 +236,19 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run }: {
           </>}
           {step === 2 && <>
             <div className="title-line"><h1 tabIndex={-1}>Check your device</h1><StudioInfo topic="readiness" /></div>
-            <p className="setup-copy">Check the requirements for {engines[engine].name}.</p>
+            <p className="setup-copy">{engines[engine].name} compatibility</p>
             <div className="job-list">
               <DeviceReadinessPanel {...device} />
               <ModelPreparation engine={engine} jobs={jobs} device={device} runtime={runtime} run={run} />
-              <RecordingExamplePreparation jobs={jobs} />
+              <details className="card compact-disclosure">
+                <summary><Headphones size={18} aria-hidden="true" /><span>Pronunciation examples</span><small>{examples?.state === 'succeeded' ? 'Ready' : examples && isActive(examples) ? 'Preparing…' : 'Optional'}</small><ChevronDown size={16} aria-hidden="true" /></summary>
+                <div className="compact-disclosure-body"><RecordingExamplePreparation jobs={jobs} compact /></div>
+              </details>
             </div>
             <button className="button button-primary setup-continue" disabled={device.checking} onClick={() => setStep(3)}>Continue <ArrowRight size={17} /></button>
           </>}
           {step === 3 && <>
             <div className="title-line"><h1 tabIndex={-1}>Name your voice</h1><StudioInfo topic="setup" /></div>
-            <p className="setup-copy">Name your project in the voice library.</p>
             <form className="card naming-form" onSubmit={submit}>
               <VoiceProfileFields name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={busy} />
               <div className="naming-meta"><span className="pill">{engines[engine].name} {engines[engine].variant}</span><span className="pill">{use === 'personal' ? 'Personal use' : 'Commercial use'}</span></div>
@@ -414,7 +410,8 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
     </section>
     <div className="voice-workbench">
     <section className="card player">
-      <div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}{selected.trainingMode && ` · ${selected.trainingMode === 'clone' ? 'Reference clone' : 'Fine-tuned'}`}</p></div></div>
+      <div className="player-heading"><div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}{selected.trainingMode && ` · ${selected.trainingMode === 'clone' ? 'Reference clone' : 'Fine-tuned'}`}</p></div></div>
+        <button className="icon-button" title="Model files" aria-label="Model files" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={18} /></button></div>
       <AuditionScenarios onSelect={sample => { void speak(sample, 'english') }} disabled={busy} />
       <div className="script-toolbar">
         <div className="title-line"><label htmlFor="synthesis-text">Script</label><StudioInfo topic="production" /></div>
@@ -425,30 +422,38 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
       <p id="script-length" className={tooLong ? 'error script-count' : 'script-count'}>{text.length.toLocaleString()} / {MAX_SCRIPT_CHARS.toLocaleString()} characters</p>
       {scriptError && <p className="error" role="alert">{scriptError}</p>}
       <ScriptCues model={selected} text={text} onChange={updateScript} textareaRef={scriptTextarea} />
-      <VoiceLanguageField model={selected} value={language} onChange={setLanguage} disabled={busy} />
-      {evaluationPrompts.length > 1 && <label className="sample-label">Try a test prompt
-        <SelectField value="" onChange={event => {
-          const prompt = evaluationPrompts.find(item => item.id === event.target.value)
-          if (prompt) updateScript(prompt.text)
-        }}>
-          <option value="" disabled>Choose a held-out line</option>
-          {evaluationPrompts.filter(prompt => prompt.text).map(prompt => <option value={prompt.id} key={prompt.id}>{prompt.text}</option>)}
-        </SelectField>
-      </label>}
-      {styles.length > 0 && <label className="sample-label">Reference delivery
-        <SelectField value={style} onChange={event => setStyle(event.target.value)}>
-          <option value="">Default reference</option>
-          {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
-        </SelectField>
-      </label>}
-      {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
-        onChange={text => setInstruction({ modelId: selected.id, text })} disabled={busy} />}
-      <NarrationControls value={narration} onChange={setNarration} disabled={busy} hasReference={styles.length > 0} />
+      <NarrationControls value={narration} onChange={setNarration} disabled={busy} hasReference={styles.length > 0}
+        selectionSummary={[
+          selected.engine === 'qwen' && language !== 'english' ? language.charAt(0).toUpperCase() + language.slice(1) : '',
+          style ? style.charAt(0).toUpperCase() + style.slice(1) : '',
+          selected.engine === 'voxcpm2' && instruction?.modelId === selected.id && instruction.text.trim() ? 'Instructions set' : '',
+        ].filter(Boolean)}>
+        {selected.engine === 'qwen' && <VoiceLanguageField model={selected} value={language} onChange={setLanguage} disabled={busy} />}
+        {styles.length > 0 && <label className="voice-field">Reference delivery
+          <SelectField value={style} onChange={event => setStyle(event.target.value)}>
+            <option value="">Default reference</option>
+            {styles.map(name => <option value={name} key={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>)}
+          </SelectField>
+        </label>}
+        {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
+          onChange={text => setInstruction({ modelId: selected.id, text })} disabled={busy} />}
+      </NarrationControls>
       <div className="player-actions">
         <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
-        <button className="button button-ghost" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={17} /> Model files</button>
       </div>
       <SpeechResult job={last} run={run} report={report} label="Audio generation" />
+      {evaluationPrompts.length > 1 && <details className="voice-disclosure">
+        <summary><span>Listening test prompts</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
+        <div className="voice-disclosure-body"><label className="voice-field">Test prompt
+          <SelectField value="" onChange={event => {
+            const prompt = evaluationPrompts.find(item => item.id === event.target.value)
+            if (prompt) updateScript(prompt.text)
+          }}>
+            <option value="" disabled>Choose a held-out line</option>
+            {evaluationPrompts.filter(prompt => prompt.text).map(prompt => <option value={prompt.id} key={prompt.id}>{prompt.text}</option>)}
+          </SelectField>
+        </label></div>
+      </details>}
     </section>
     <VoiceProfileEditor model={selected}
       onSave={input => window.maestro.saveVoiceProfile(input)}
@@ -501,11 +506,17 @@ export default function App() {
   const [dark, setDark] = useState(() => localStorage.getItem('maestro-theme') === 'dark')
   const [sidebarWidth, resizeSidebar] = useSidebarWidth()
   const onError = useRef((cause: unknown) => setError(message(cause))).current
+  const refreshSequence = useRef(0)
+  const latestRefresh = useRef<{ sequence: number; state: Studio } | null>(null)
 
   async function refresh() {
+    const sequence = ++refreshSequence.current
     const next = await window.maestro.getState()
-    setState(next)
-    return next
+    if (!latestRefresh.current || sequence > latestRefresh.current.sequence) {
+      latestRefresh.current = { sequence, state: next }
+      setState(next)
+    }
+    return latestRefresh.current.state
   }
 
   useEffect(() => {
@@ -563,6 +574,8 @@ export default function App() {
   const selectedModel = models.find(model => model.id === modelId) ?? models[0]
   const projectModels = models.filter(model => model.projectId === project?.id)
   const samples = project?.clips.filter(clip => !/^T\d/i.test(clip.id)) ?? []
+  const pendingEnhancements = samples.filter(clip => clip.enhancement === 'pending').length
+  const failedEnhancements = samples.filter(clip => clip.enhancement === 'failed').length
   const level = project?.recordingLevel ?? 'balanced'
   const professional = level === 'professional'
   const plan = [...promptsForLevel(level), ...(professional ? longPromptsForLevel(level) : [])]
@@ -597,7 +610,7 @@ export default function App() {
   }
 
   async function train() {
-    if (!project || !engine || busy || trainingExists || device.checking || device.report?.ready !== true) return
+    if (!project || !engine || busy || trainingExists || pendingEnhancements > 0 || device.checking || device.report?.ready !== true) return
     setBusy(true)
     await run(async () => {
       await window.maestro.startTraining({ projectId: project.id, epochs: cloning ? 1 : epochs ?? engine.epochs,
@@ -606,6 +619,13 @@ export default function App() {
       go('train')
     })
     setBusy(false)
+  }
+
+  function renderTrainingRun(job: Job) {
+    return <JobCard key={job.id} job={job} label={`${job.trainingMode === 'clone' ? 'Reference clone' : job.trainingMode === 'finetune' ? 'Fine-tuning' : 'Training'} · ${dateLabel(job.createdAt)}`}
+      history={job.engine === 'voxcpm2' ? state!.jobs.filter(entry => entry.kind !== 'training' || entry.trainingMode === job.trainingMode) : state!.jobs} runtime={state!.runtime}
+      cancel={() => void run(() => window.maestro.cancelJob({ jobId: job.id }))}
+      openVoice={job.modelId ? () => openVoice(job.modelId!) : undefined} />
   }
 
   return <div className="shell" style={sidebarWidth ? { '--sidebar-preference': `${sidebarWidth}px` } as CSSProperties : undefined}>
@@ -630,9 +650,7 @@ export default function App() {
       <SidebarResize onResize={resizeSidebar} />
     </aside>
     <div className="workspace">
-      <header className="workspace-top drag"><div className="title-line">{currentSection?.title}<StudioInfo topic={currentSection?.help ?? 'setup'} /></div><span>{backgroundPreparation?.engine
-        ? <><Download size={15} /> Preparing {backgroundPreparation.engine === 'kokoro' ? 'Kokoro 82M' : engines[backgroundPreparation.engine].name}</>
-        : <><Monitor size={15} /> {state.runtime.platform === 'darwin' ? 'macOS' : state.runtime.platform === 'win32' ? 'Windows' : state.runtime.platform}</>}</span></header>
+      <header className="workspace-top drag"><div className="title-line">{currentSection?.title}<StudioInfo topic={currentSection?.help ?? 'setup'} /></div>{backgroundPreparation?.engine && <span role="status"><Download size={15} /> Preparing {backgroundPreparation.engine === 'kokoro' ? 'Kokoro 82M' : engines[backgroundPreparation.engine].name}</span>}</header>
       <main className="workspace-content">
         {error && <div className="alert" role="alert"><CircleHelp size={18} /><span>{error}</span><button className="icon-button" aria-label="Dismiss message" onClick={() => setError('')}><X size={16} /></button></div>}
         {page === 'overview' && selectedModel && <HomeVoiceNote
@@ -646,72 +664,63 @@ export default function App() {
             run={run} report={onError} label="Voice note" />}
         />}
         {page === 'overview' && project && engine && <>
-          <section className="card hero">
-            <div className="hero-content">
-              <span className="pill"><Radio size={14} /> {project.use === 'personal' ? 'Personal voice' : 'Commercial voice'}</span>
+          <section className="card project-summary" aria-label="Voice project overview">
+            <div className="project-summary-main">
+              <span className="muted project-meta">{project.use === 'personal' ? 'Personal use' : 'Commercial use'} · {engine.name} {engine.variant}</span>
               <h1>{project.name}</h1>
-              <p>{isVoxCPM2 ? 'Record your voice, clone or fine-tune it and direct how it speaks.' : 'Record your voice, train a checkpoint and hear it read your own text.'}</p>
               <div className="actions"><button className="button button-primary" onClick={() => go('record')}><Mic size={17} /> {samples.length ? 'Continue recording' : 'Start recording'}</button>
                 <button className="button button-secondary" onClick={() => go('train')}><Activity size={17} /> {isVoxCPM2 ? 'Create voice' : 'Train model'}</button>
-                {(level === 'quality' || professional) && <button className="button button-ghost" onClick={() => go('record', 'long')}>Continue long reads <ArrowRight size={16} /></button>}
-                {projectModels.length > 0 && <button className="button button-ghost" onClick={() => go('record', 'evaluation')}>Record a listening test</button>}
               </div>
             </div>
-            <Waveform className="hero-wave" />
+            <div className="project-progress">
+              <h2>Recordings</h2>
+              <strong>{duration(recordedMs)}{professional ? ` / ${duration(engine.recording.targetMs[level])}` : ''}</strong>
+              <p>{guidedCount} of {plan.length} prompts{importedCount > 0 ? ` · ${importedCount} imported` : ''}</p>
+              <progress max={plan.length} value={guidedCount} aria-label="Planned prompts recorded" />
+            </div>
+            {projectModels.length > 0 && <div className="project-summary-voice"><div><strong>Voice ready</strong><p>{projectModels[0].name}</p></div><button className="button button-ghost" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></div>}
           </section>
-          <div className="overview-grid">
-            <section className="card metric-card"><span className="section-icon"><Mic size={22} /></span><div><h2>Recordings</h2><p>{guidedCount} of {plan.length} planned {professional ? "prompts" : "lines"}{importedCount > 0 ? ' · ' + importedCount + ' imported' : ''} · {duration(recordedMs)}{professional && engine ? ` / ${duration(engine.recording.targetMs[level])}` : ""} of audio</p></div><progress max={plan.length} value={guidedCount} aria-label="Planned prompts recorded" /></section>
-            <section className="card metric-card"><span className="section-icon"><Sparkles size={22} /></span><div><h2>{engine.name}</h2><p>{engine.variant} · {engine.license}</p></div><span className="pill">{engine.build}</span></section>
-          </div>
-          {projectModels.length > 0 && <section className="card model-ready"><span className="section-icon"><Library size={22} /></span><div><h2>Voice ready to audition</h2><p>{projectModels[0].name} · {dateLabel(projectModels[0].createdAt)}</p></div><button className="button button-secondary" onClick={() => openVoice(projectModels[0].id)}>Open voice <ArrowRight size={16} /></button></section>}
         </>}
         {page === 'record' && project && <RecordingSession key={project.id} project={project} initialSection={recordingEntry} jobs={state.jobs}
-          canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} />}
+          canIdentifyBackgroundSounds={!isIntelMac(state.runtime)} onDone={() => go('overview')} onRefresh={refresh} />}
         {page === 'train' && project && engine && <>
-          <div className="page-title"><h1>Training</h1><p>{isVoxCPM2 ? `Clone or fine-tune ${project.name}.` : `Build a reusable voice checkpoint for ${project.name}.`}</p></div>
-          {isVoxCPM2 && <section className="card train-card">
-            <label className="sample-label">Voice creation method
-              <SelectField value={trainingMode} disabled={busy || trainingExists} onChange={event => {
-                setTrainingMode(event.target.value === 'finetune' ? 'finetune' : 'clone')
-                setEpochs(undefined)
-              }}>
-                <option value="clone">Reference clone (default)</option>
-                <option value="finetune">Fine-tune (LoRA)</option>
-              </SelectField>
-            </label>
-            <p className="muted">{cloning ? 'Clone from a clean 3 to 10 second recording. Use at least 16 GB memory (32 GB recommended). Apple Silicon and CPU playback can be slow. NVIDIA CUDA is preferred.' : 'Fine-tuning uses your full training set. CUDA requires at least 20 GB VRAM and 32 GB system RAM (24 GB VRAM and 64 GB RAM recommended). Experimental Apple Silicon fine-tuning requires 64 GB unified memory.'}</p>
-          </section>}
-          <DeviceReadinessPanel {...device} />
-          <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} runtime={state.runtime} run={run} />
-          <section className="card train-card">
-            <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{samples.length} training clips · {duration(recordedMs)} · {engine.license}</p></div></div>
-            <p className="muted">{cloning ? 'Save a reusable reference voice. No training passes are required.' : 'Training prepares any missing model files. Your recordings and checkpoint stay on this device.'}</p>
+          <div className="page-title"><h1>Training</h1></div>
+          <section className="card train-card training-primary">
+            <div className="card-title"><span className="section-icon"><AudioLines size={24} /></span><div><h2>{engine.name} {engine.variant}</h2><p>{samples.length} {samples.length === 1 ? 'recording' : 'recordings'} · {duration(recordedMs)}</p></div></div>
+            {isVoxCPM2 && <div className="training-method">
+              <label className="sample-label">Method
+                <SelectField value={trainingMode} disabled={busy || trainingExists} onChange={event => {
+                  setTrainingMode(event.target.value === 'finetune' ? 'finetune' : 'clone')
+                  setEpochs(undefined)
+                }}>
+                  <option value="clone">Reference clone</option>
+                  <option value="finetune">Fine-tune (LoRA)</option>
+                </SelectField>
+              </label>
+              <p className="muted">{cloning ? 'Create a voice from a clean 3 to 10 sec reference.' : 'Train an adapter on your saved recordings.'}</p>
+            </div>}
+            {pendingEnhancements > 0 && <p className="muted" role="status">Removing noise from {pendingEnhancements} {pendingEnhancements === 1 ? 'recording' : 'recordings'}…</p>}
+            {failedEnhancements > 0 && <p className="muted">Using original audio for {failedEnhancements} {failedEnhancements === 1 ? 'recording' : 'recordings'} after noise removal failed.</p>}
             {samples.length < minimumClips || missingReference ? <button className="button button-secondary" onClick={() => go('record')}><Mic size={17} /> {samples.length < minimumClips ? minimumClips > 1 ? 'Add at least two training clips' : 'Add a training clip' : missingReferenceText}</button> :
               <>
                 {!cloning && <TrainingOptions engine={project.engine} name={engine.name} defaultEpochs={engine.epochs}
                   workload={{ epochs: epochs ?? engine.epochs, clips: samples.length, audioMs: recordedMs }}
                   runtime={state.runtime} report={device.report} history={isVoxCPM2 ? state.jobs.filter(job => job.trainingMode !== 'clone') : state.jobs} onChange={setEpochs} disabled={busy || trainingExists} />}
-                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || device.checking || device.report?.ready !== true || (!cloning && epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : cloning ? 'Clone voice' : isVoxCPM2 ? 'Fine-tune voice' : 'Train model'}</button>
+                <button className="button button-primary" onClick={() => void train()} disabled={busy || trainingExists || pendingEnhancements > 0 || device.checking || device.report?.ready !== true || (!cloning && epochs !== undefined && (!Number.isInteger(epochs) || epochs < 1 || epochs > 100))}><Activity size={17} /> {busy ? 'Starting…' : cloning ? 'Clone voice' : isVoxCPM2 ? 'Fine-tune voice' : 'Train model'}</button>
               </>}
           </section>
-          <section className="card train-card" aria-label="Expressions">
-            <div className="card-title"><span className="section-icon"><Volume2 size={22} /></span>
-              <div><h2>Expressions</h2><p>Record short reactions such as “Ahh,” “Bam” and “Whoa” in your own voice.</p></div>
-            </div>
-            {jobs.some(isActive) && <p className="muted">New takes will be included in your next training run.</p>}
-            <button className="button button-secondary" onClick={() => go('record', 'expression')}><Mic size={17} /> Record expressions</button>
-          </section>
-          <section className="job-list" aria-label="Training runs">
-            {jobs.map(job => <JobCard key={job.id} job={job} label={`${job.trainingMode === 'clone' ? 'Reference clone' : job.trainingMode === 'finetune' ? 'Fine-tuning' : 'Training'} · ${dateLabel(job.createdAt)}`}
-              history={job.engine === 'voxcpm2' ? state.jobs.filter(entry => entry.kind !== 'training' || entry.trainingMode === job.trainingMode) : state.jobs} runtime={state.runtime}
-              cancel={() => void run(() => window.maestro.cancelJob({ jobId: job.id }))}
-              openVoice={job.modelId ? () => openVoice(job.modelId!) : undefined} />)}
-          </section>
+          <DeviceReadinessPanel {...device} />
+          <ModelPreparation engine={project.engine} jobs={state.jobs} device={device} runtime={state.runtime} run={run} />
+          <div className="training-secondary-actions"><button className="button button-ghost" onClick={() => go('record', 'expression')}><Mic size={17} /> Record expressions</button>{jobs.some(isActive) && <small className="muted">Added takes will be used in your next run.</small>}</div>
+          {jobs.length > 0 && <section className="job-list" aria-label="Training runs">
+            {renderTrainingRun(jobs[0])}
+            {jobs.length > 1 && <details className="compact-disclosure card training-history"><summary><span>Past runs</span><small>{jobs.length - 1}</small><ChevronDown size={16} aria-hidden="true" /></summary><div className="job-list compact-disclosure-body">{jobs.slice(1).map(renderTrainingRun)}</div></details>}
+          </section>}
         </>}
         {page === 'library' && <>
-          <div className="page-title"><h1>Voice library</h1><p>Choose a trained voice, generate your script and save the audio.</p></div>
+          <div className="page-title"><h1>Voice library</h1></div>
           {selectedModel ? <PlayVoice models={models} selected={selectedModel} setSelected={model => selectVoice(model.id)} state={state} run={run} report={onError} /> :
-            <Empty icon={<Library size={26} />} title="No trained voices yet" description="Completed checkpoints appear here for playback." action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />}
+            <Empty icon={<Library size={26} />} title="No trained voices yet" description="Train a voice to generate audio." action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />}
         </>}
         {page === 'dialogue' && (selectedModel
           ? <DialogueEditor models={models} selectedModelId={selectedModel.id} busy={trainingExists}

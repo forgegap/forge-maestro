@@ -1,15 +1,15 @@
 import { useId, useRef, useState } from "react";
-import { AudioLines, FileUp, Play, Square, Trash2 } from "lucide-react";
+import { AudioLines, FileUp, Trash2 } from "lucide-react";
 import type { Clip } from "../contracts";
 import { AUDIO_FILE_ACCEPT } from "./capture";
+import { TakeAudio, type TakeAudioActions } from "./TakeAudio";
 
 type Draft = { id: string; file: File; transcript: string; error?: string };
 
-export function AudioImports({ maxSeconds, saved, playingClip, onPlay, onSave, onBusy }: {
+export function AudioImports({ maxSeconds, saved, audioActions, onSave, onBusy }: {
   maxSeconds: number;
   saved: Clip[];
-  playingClip: string | null;
-  onPlay: (clipId: string) => void;
+  audioActions: TakeAudioActions;
   onSave: (draft: Draft) => Promise<void>;
   onBusy: (busy: boolean) => void;
 }) {
@@ -96,10 +96,7 @@ export function AudioImports({ maxSeconds, saved, playingClip, onPlay, onSave, o
       <ul className="rec-import-list">
         {saved.map((clip, index) => <li key={clip.id} className="rec-import-saved-row">
           <div><strong>Clip {index + 1}</strong><p>{clip.text}</p></div>
-          <button type="button" className="icon-button" aria-label={(playingClip === clip.id ? "Stop" : "Play") + ` imported clip ${index + 1}`}
-            disabled={busy} onClick={() => onPlay(clip.id)}>
-            {playingClip === clip.id ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-          </button>
+          <TakeAudio clip={clip} actions={audioActions} disabled={busy} />
         </li>)}
       </ul>
     </div>}

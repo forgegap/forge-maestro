@@ -90,7 +90,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
       <textarea
         id={noteId}
         className="field home-note-input"
-        placeholder="Write something you want to hear in your voice"
+        placeholder="Write something to turn into speech"
         maxLength={MAX_SCRIPT_CHARS}
         value={note}
         rows={4}
@@ -104,17 +104,18 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
       />
       {cues.length > 0 && <p id={noteId + '-cue-error'} className="error" role="status">[{cues[0].tag}] {cues[0].issue}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
-        onChange={text => setInstruction({ modelId: selected.id, text })} disabled={posting || busy || disabled} />}
-      <NarrationControls value={narration} onChange={setNarration} disabled={posting || busy || disabled} />
+      <NarrationControls value={narration} onChange={setNarration} disabled={posting || busy || disabled}
+        selectionSummary={[
+          ...(selected.engine === 'voxcpm2' && instruction?.modelId === selected.id && instruction.text.trim() ? ['Custom emotion'] : []),
+          ...(selected.engine === 'qwen' && language?.modelId === selected.id && language.value !== 'auto' ? [language.value] : []),
+        ]}>
+        {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
+          onChange={text => setInstruction({ modelId: selected.id, text })} />}
+        {selected.engine === 'qwen' && <VoiceLanguageField model={selected}
+          value={language?.modelId === selected.id ? language.value : undefined}
+          onChange={value => setLanguage({ modelId: selected.id, value })} />}
+      </NarrationControls>
       <div className="home-note-footer">
-        {selected.engine === 'qwen' && <div className="home-note-language">
-          <VoiceLanguageField
-            model={selected}
-            value={language?.modelId === selected.id ? language.value : undefined}
-            onChange={value => setLanguage({ modelId: selected.id, value })}
-          />
-        </div>}
         <div className="home-note-action">
           {note.length >= MAX_SCRIPT_CHARS * 0.8 && <span className="home-note-count">{countFormat.format(note.length)} / {countFormat.format(MAX_SCRIPT_CHARS)}</span>}
           <kbd aria-hidden="true">{macShortcut}</kbd>

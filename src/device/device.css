@@ -1,9 +1,9 @@
 .device-readiness {
   min-width: 0;
-  padding: 17px;
+  padding: 14px;
   background: var(--surface);
   border: 1px solid var(--rule);
-  border-radius: 20px;
+  border-radius: 16px;
 }
 
 .device-readiness-header {
@@ -18,11 +18,11 @@
 }
 
 .device-readiness-heading h2 {
-  font-size: 19px;
+  font-size: 17px;
 }
 
 .device-readiness-status {
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 650;
@@ -51,12 +51,12 @@
 
 .device-readiness-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   border: 1px solid var(--rule);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--rule);
 }
 
@@ -91,7 +91,7 @@
 .device-readiness-issues {
   display: grid;
   gap: 7px;
-  margin: 13px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   color: var(--muted);
   list-style: none;
@@ -108,4 +108,37 @@
 .device-readiness-issues svg {
   flex-shrink: 0;
   margin-top: 1px;
+}
+
+.device-readiness-header .section-icon { width: 36px; height: 36px; border-radius: 12px; }
+
+.device-readiness-details {
+  margin-top: 10px;
+  border-top: 1px solid var(--rule);
+  padding-top: 5px;
+}
+
+.device-readiness-details > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 36px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  list-style: none;
+}
+
+.device-readiness-details > summary::-webkit-details-marker { display: none; }
+.device-readiness-details > summary:hover { color: var(--ink); }
+.device-readiness-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.device-readiness-count { font-weight: 500; }
+.device-readiness-details > summary svg { margin-left: auto; }
+.device-readiness-details[open] > summary svg { transform: rotate(180deg); }
+.device-readiness-actions { margin-top: 10px; }
+
+@media (max-width: 460px) {
+  .device-readiness-metrics { grid-template-columns: 1fr; }
 }

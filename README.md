@@ -20,7 +20,7 @@ pnpm install --frozen-lockfile
 pnpm package:mac
 ```
 
-On an Intel Mac, use `pnpm package:mac:intel` to build a DMG and ZIP. On Windows x64, use `pnpm package:win` to build the per-user setup EXE and portable ZIP. The packages are written to `release/` and bundle uv. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
+On an Intel Mac, use `pnpm package:mac:intel` to build a DMG and ZIP. On Windows x64, use `pnpm package:win` to build the per-user setup EXE and portable ZIP. The packages are written to `release/` and bundle uv and DeepFilterNet3. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
 
 The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional recording examples, background sound check and non-WAV export can need separate first-use downloads.
 
@@ -29,7 +29,8 @@ The first model setup needs an internet connection to download its runtime and m
 1. Create a voice project. VoxCPM2 is recommended on compatible hardware. Run the device check and prepare your chosen model in **Training**.
 2. In **Record**, choose **Quick clone**, **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). Read guided prompts or import audio with exact transcripts. Source files can be up to 32 MB and clips up to 45 seconds (30 for VoxCPM2 and F5-TTS).
 3. Optionally prepare Kokoro 82M in setup or recording to hear pronunciation examples generated and cached on first play. **Long reads** covers connected speech and **Expressions** covers vocal reactions. **Listening test** takes are excluded from training.
-4. Review recordings using **Check saved takes** and, on supported devices, **Check background sounds**. For VoxCPM2, choose reference cloning or LoRA fine-tuning in **Training**. For other engines, choose epochs. Audition your voice in **Voice library**. [Voice quality guide](docs/voice-quality.md)
+4. Maestro reduces background noise locally with DeepFilterNet3 after each take. Listen to the original and enhanced versions and choose which to use. Review recordings using **Check saved takes** and, on supported devices, **Check background sounds**.
+5. For VoxCPM2, choose reference cloning or LoRA fine-tuning in **Training**. For other engines, choose epochs. Audition your voice in **Voice library**. [Voice quality guide](docs/voice-quality.md)
 
 Train only on your own voice or recordings you have permission to use.
 

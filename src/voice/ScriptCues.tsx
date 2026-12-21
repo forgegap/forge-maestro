@@ -1,5 +1,5 @@
 import { useId, type RefObject } from 'react'
-import { AudioLines, Laugh, Timer } from 'lucide-react'
+import { AudioLines, Laugh, Plus, Timer } from 'lucide-react'
 import type { Model } from '../contracts'
 import { SelectField } from '../ui/SelectField'
 import './voice.css'
@@ -24,12 +24,13 @@ function readCues(text: string, model?: ProfileVoice) {
   })
 }
 
-export function ScriptCues({ model, text, onChange, textareaRef, disabled }: {
+export function ScriptCues({ model, text, onChange, textareaRef, disabled, presentation = 'compact' }: {
   model?: ProfileVoice
   text: string
   onChange: (text: string) => void
   textareaRef: RefObject<HTMLTextAreaElement | null>
   disabled?: boolean
+  presentation?: 'compact' | 'dialogue'
 }) {
   const id = useId()
   const cues = readCues(text, model)
@@ -54,8 +55,9 @@ export function ScriptCues({ model, text, onChange, textareaRef, disabled }: {
     }
   }
 
-  return <div className="voice-cues">
-    <div className="voice-cue-controls" aria-label="Add a script cue">
+  const isDialogue = presentation === 'dialogue'
+  return <div className="voice-cues" data-presentation={presentation}>
+    {isDialogue ? <div className="voice-cue-controls" aria-label="Add a script cue">
       <button type="button" className="button button-ghost" disabled={disabled} onClick={() => insert('pause')}><Timer size={15} aria-hidden="true" /> Insert pause</button>
       <button
         type="button"
@@ -72,8 +74,21 @@ export function ScriptCues({ model, text, onChange, textareaRef, disabled }: {
           <option value="neutral">Default delivery</option>
         </SelectField>
       </label>}
-    </div>
-    {cues.some(cue => !cue.issue) && <ul className="voice-cue-preview" role="list" aria-label="Script cues">
+    </div> : <div className="voice-cue-controls">
+      <label className="voice-cue-select" htmlFor={id}>
+        <Plus size={15} aria-hidden="true" />
+        <SelectField className="delivery-cue-field" id={id} aria-label="Insert a script cue" value="" disabled={disabled} onChange={event => insert(event.target.value)}>
+          <option value="" disabled>Insert cue</option>
+          <option value="pause">Pause</option>
+          <option value="laughs" disabled={!canLaugh}>{canLaugh ? 'Laugh' : 'Laugh (import a take)'}</option>
+          {styles.length > 0 && <optgroup label="Delivery changes">
+            {styles.map(style => <option value={style} key={style}>{style}</option>)}
+            <option value="neutral">Default delivery</option>
+          </optgroup>}
+        </SelectField>
+      </label>
+    </div>}
+    {isDialogue && cues.some(cue => !cue.issue) && <ul className="voice-cue-preview" role="list" aria-label="Script cues">
       {cues.filter(cue => !cue.issue).map(({ tag }) => <li key={tag}>[{tag}]</li>)}
     </ul>}
     <div aria-live="polite">

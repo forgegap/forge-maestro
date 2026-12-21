@@ -273,3 +273,8 @@ button.rec-review-flag:hover { background: var(--surface-raised); }
 @media (prefers-reduced-motion: reduce) {
   .rec-session-end, .rec-finish-orb { animation: none; }
 }
+
+.rec-review-take > .rec-take-audio {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+}
