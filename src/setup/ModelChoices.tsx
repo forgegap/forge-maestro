@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowRight, AudioLines, BookOpen, ChevronDown, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { availableEngines, defaultEngine, engines, isIntelMac, isSupported } from '../catalog'
 import type { Engine, Studio, Use } from '../contracts'
 import type { DeviceReadinessReport } from '../device/DeviceReadiness'
@@ -121,9 +121,9 @@ export function ModelChoices({ use, runtime, onSelect }: {
 
   const voxReport = reports.voxcpm2
   const lowMemory = voxReport !== undefined && voxReport !== null && voxReport.device.totalMemoryBytes < 16 * 1024 ** 3
-  const recommended = defaultEngine(runtime) === 'voxcpm2' && voxReport?.ready !== false && !lowMemory ? 'voxcpm2' : 'qwen'
+  const recommended: Engine = defaultEngine(runtime) === 'voxcpm2' && voxReport?.ready !== false && !lowMemory ? 'voxcpm2' : 'qwen'
 
-  const alternatives = availableEngines(use).filter(engine => engine !== recommended)
+  const orderedEngines = [recommended, ...availableEngines(use).filter(engine => engine !== recommended)]
 
   function renderChoice(engine: Engine) {
     const choice = choices[engine]
@@ -174,11 +174,7 @@ export function ModelChoices({ use, runtime, onSelect }: {
 
   return (
     <div className="setup-model-choices">
-      <ul className="setup-model-list" aria-label="Recommended model">{renderChoice(recommended)}</ul>
-      {alternatives.length > 0 && <details className="setup-other-models">
-        <summary>Other models ({alternatives.length})<ChevronDown size={16} aria-hidden="true" /></summary>
-        <ul className="setup-model-list" aria-label="Other models">{alternatives.map(renderChoice)}</ul>
-      </details>}
+      <ul className="setup-model-list" aria-label="Model choices">{orderedEngines.map(renderChoice)}</ul>
     </div>
   )
 }

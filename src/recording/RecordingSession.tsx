@@ -708,19 +708,15 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
         </button>
       </header>
 
-      <details className="rec-plan-disclosure">
-        <summary aria-disabled={disabled || phase === "listening"} onClick={event => { if (disabled || phase === "listening") event.preventDefault(); }}>
-          <span>Recording plan</span><strong>{plans.find(plan => plan.id === level)?.name}</strong><ChevronDown size={16} aria-hidden="true" />
-        </summary>
-        <fieldset className="rec-plans" aria-label="Recording plan" disabled={disabled || phase === "listening"}>
-          <div className="rec-plan-options">
-            {plans.map(plan => <label key={plan.id} className="rec-plan">
-              <input name="recording-plan" type="radio" checked={level === plan.id} onChange={() => void chooseLevel(plan.id)} />
-              <span><strong>{plan.name}</strong><small>{plan.detail}</small></span>
-            </label>)}
-          </div>
-        </fieldset>
-      </details>
+      <fieldset className="rec-plans" disabled={disabled || phase === "listening"}>
+        <legend>Recording plan</legend>
+        <div className="rec-plan-options">
+          {plans.map(plan => <label key={plan.id} className="rec-plan">
+            <input name="recording-plan" type="radio" checked={level === plan.id} onChange={() => void chooseLevel(plan.id)} />
+            <span><strong>{plan.name}</strong><small>{plan.detail}</small></span>
+          </label>)}
+        </div>
+      </fieldset>
 
       <div className="rec-layout">
         <div className="rec-stage" data-source={source}>

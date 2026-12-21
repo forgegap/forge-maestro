@@ -141,3 +141,23 @@
   padding: 4px 7px;
   font-size: 12px;
 }
+
+.narration-controls[data-presentation='dialogue'] > summary {
+  flex-wrap: wrap;
+  min-height: 38px;
+}
+
+.narration-controls[data-presentation='dialogue'] > summary > span:first-of-type {
+  flex: initial;
+  white-space: normal;
+}
+
+.narration-controls[data-presentation='dialogue'] .narration-summary {
+  overflow: visible;
+  white-space: normal;
+}
+
+.narration-controls[data-presentation='dialogue'] .narration-fields {
+  gap: 8px;
+  padding: 8px 12px 9px;
+}

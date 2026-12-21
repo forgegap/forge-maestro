@@ -336,3 +336,48 @@
   padding: 8px;
   font-size: 12px;
 }
+
+.voice-dialogue .voice-feature-title p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.voice-cues[data-presentation='dialogue'] .voice-cue-controls {
+  margin-left: -4px;
+}
+
+.voice-cues[data-presentation='dialogue'] .voice-cue-controls .button {
+  min-height: 33px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.voice-cues[data-presentation='dialogue'] .voice-cue-select {
+  margin-inline: 5px;
+  padding: 0 0 0 5px;
+  border: 0;
+  background: transparent;
+}
+
+.voice-cues[data-presentation='dialogue'] .delivery-cue-field {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.voice-cues[data-presentation='dialogue'] .voice-cue-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-cues[data-presentation='dialogue'] .voice-cue-preview li {
+  padding: 4px 7px;
+  border-radius: 7px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}

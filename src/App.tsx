@@ -412,6 +412,7 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
     <section className="card player">
       <div className="player-heading"><div className="card-title"><span className="section-icon"><Volume2 size={24} /></span><div><h2>{selected.name}</h2><p>{engines[selected.engine].name} · {engines[selected.engine].variant}{selected.trainingMode && ` · ${selected.trainingMode === 'clone' ? 'Reference clone' : 'Fine-tuned'}`}</p></div></div>
         <button className="icon-button" title="Model files" aria-label="Model files" onClick={() => void run(() => window.maestro.revealModel({ modelId: selected.id }))}><FolderOpen size={18} /></button></div>
+      <AuditionScenarios onSelect={sample => { void speak(sample, 'english') }} disabled={busy} />
       <div className="script-toolbar">
         <div className="title-line"><label htmlFor="synthesis-text">Script</label><StudioInfo topic="production" /></div>
         <button className="button button-ghost" onClick={() => scriptInput.current?.click()}><FileUp size={16} /> Import script</button>
@@ -441,8 +442,9 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
         <button className="button button-primary" disabled={busy || tooLong || !text.trim() || cueIssues.length > 0} onClick={() => void speak(text.trim())}><Volume2 size={17} /> {last && isActive(last) ? 'Generating…' : 'Generate audio'}</button>
       </div>
       <SpeechResult job={last} run={run} report={report} label="Audio generation" />
-      <AuditionScenarios onSelect={sample => { void speak(sample, 'english') }} disabled={busy}>
-        {evaluationPrompts.length > 1 && <label className="voice-field">Test prompt
+      {evaluationPrompts.length > 1 && <details className="voice-disclosure">
+        <summary><span>Listening test prompts</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
+        <div className="voice-disclosure-body"><label className="voice-field">Test prompt
           <SelectField value="" onChange={event => {
             const prompt = evaluationPrompts.find(item => item.id === event.target.value)
             if (prompt) updateScript(prompt.text)
@@ -450,8 +452,8 @@ function PlayVoice({ models, state, selected, setSelected, run, report }: {
             <option value="" disabled>Choose a held-out line</option>
             {evaluationPrompts.filter(prompt => prompt.text).map(prompt => <option value={prompt.id} key={prompt.id}>{prompt.text}</option>)}
           </SelectField>
-        </label>}
-      </AuditionScenarios>
+        </label></div>
+      </details>}
     </section>
     <VoiceProfileEditor model={selected}
       onSave={input => window.maestro.saveVoiceProfile(input)}
@@ -725,7 +727,7 @@ export default function App() {
             onGenerate={turns => window.maestro.startDialogue({ turns })}
             result={<SpeechResult job={state.jobs.find(job => job.dialogue)} run={run} report={onError} label="Dialogue generation" />} />
           : <Empty icon={<MessagesSquare size={26} />} title="Train a voice to make dialogue"
-            description="Create your first voice in Training."
+            description="Once a voice is ready, you can use it for any speaker turn."
             action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />)}
         {page === 'integrations' && <IntegrationsPage hasProject={Boolean(project)} hasVoices={models.length > 0}
           onTrain={() => go(project ? 'train' : 'setup')} report={message} />}
