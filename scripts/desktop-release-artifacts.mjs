@@ -32,17 +32,15 @@ function run(command, args, stdio = 'inherit') {
 }
 
 async function stageApp(archive, scratch, arch, version, output) {
-  const basename = `ForgeMaestro-${version}-mac-${arch}`
-  const expected = [`${basename}.dmg`, `${basename}.zip`].sort()
-  const entries = run('unzip', ['-Z1', archive], 'pipe').trim().split('\n').sort()
-  if (entries.length !== expected.length || entries.some((entry, index) => entry !== expected[index])) {
-    throw new Error('Desktop artifact ZIP must contain exactly the versioned macOS DMG and ZIP.')
+  const dmg = `ForgeMaestro-${version}-mac-${arch}.dmg`
+  if (run('unzip', ['-Z1', archive], 'pipe').trim() !== dmg) {
+    throw new Error('Desktop artifact ZIP must contain exactly the versioned macOS DMG.')
   }
 
-  run('unzip', ['-q', archive, `${basename}.dmg`, '-d', scratch])
+  run('unzip', ['-q', archive, dmg, '-d', scratch])
   const mount = join(scratch, 'mounted')
   await mkdir(mount)
-  run('hdiutil', ['attach', join(scratch, `${basename}.dmg`), '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mount])
+  run('hdiutil', ['attach', join(scratch, dmg), '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mount])
   try {
     const app = join(mount, 'ForgeMaestro.app')
     const info = join(app, 'Contents', 'Info.plist')

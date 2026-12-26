@@ -132,6 +132,16 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('{0}-attempt-{1}', matrix.artifact, github.run_attempt) || matrix.artifact }}
-          path: ${{ matrix.files }}
+          path: ${{ github.event_name == 'push' && runner.os == 'macOS' && 'release/*.dmg' || matrix.files }}
+          compression-level: 0
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || github.event_name == 'workflow_dispatch' && 14 || 7 }}
+      - name: Upload the macOS ZIP separately on main
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ format('{0}-zip-attempt-{1}', matrix.artifact, github.run_attempt) }}
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
