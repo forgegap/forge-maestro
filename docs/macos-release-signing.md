@@ -24,10 +24,10 @@ Use GitHub's environment settings or pipe secret files directly to `gh secret se
 
 ## Prepare and sign a release
 
-1. Bump `package.json` to the next version through a pull request. Wait for Desktop builds and CodeQL to pass on the merged `main` commit.
+1. Bump `package.json` to the next version through a pull request. Wait for Desktop builds and CodeQL to pass on the merged `main` commit. The verified installers and macOS apps from that Desktop run are the release inputs.
 2. Create a signed annotated `v<version>` tag at that exact commit (for example, `git tag -s v0.6.1 <sha> -m 'ForgeMaestro v0.6.1'`), then push the tag. Only maintainers and admins can create release tags. Use a new version for each publication.
 3. Run the signing preflight from `main`. `validate_only=true` checks the release source and configured credential names, without accessing Apple secret values or signing anything. The tag is optional for this check.
-4. Run **Sign macOS release** from `main` with `release_tag` set to the signed tag and `validate_only=false`. Approve the `macos-signing` deployment when GitHub requests it. Both architecture jobs sign with Developer ID, notarize and staple the DMG, verify Gatekeeper and the mounted app, test the packaged app and MCP, and upload SHA-256 checksums.
+4. Run **Sign macOS release** from `main` with `release_tag` set to the signed tag and `validate_only=false`. Approve the `macos-signing` deployment when GitHub requests it. Both architecture jobs verify the Desktop artifact ZIP against the preflight digest, sign the tested app with Developer ID, notarize and staple the DMG, verify Gatekeeper and the mounted app, test the packaged app and MCP, and upload SHA-256 checksums.
 
 ```sh
 gh workflow run macos-release.yml --ref main -f validate_only=true
@@ -36,7 +36,9 @@ gh workflow run macos-release.yml --ref main -f validate_only=false -f release_t
 
 ## Publish verified artifacts
 
-Download both signed DMGs with their matching checksum files. Use Windows packages from Desktop builds for the same commit. Test on a clean Mac of each architecture, including microphone capture and voice runtime setup. Rename the assets to the stable download names and recompute the combined `SHA256SUMS` manifest.
+Download both signed DMGs with their matching checksum files. Download the Windows ZIP linked in the signing run's preflight summary and verify its SHA-256 digest before extracting the Windows packages. Test on a clean Mac of each architecture, including microphone capture and voice runtime setup. Rename the assets to the stable download names and recompute the combined `SHA256SUMS` manifest.
+
+If preflight reports missing or expired Desktop artifacts, re-run all jobs of the Desktop workflow for the same `main` push and wait for success. The seven-day artifacts are scoped to the successful attempt. If GitHub no longer allows that rerun, prepare a fresh release candidate on `main` with a new version.
 
 Create a draft GitHub release for the existing tag, attach all verified assets, then publish once. GitHub immutable releases lock the tag and assets after publication and generate a release attestation. [Immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) · [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 

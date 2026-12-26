@@ -3,7 +3,6 @@ name: Desktop builds
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -46,7 +45,6 @@ jobs:
           - os: macos-15
             package: package:mac
             artifact: ForgeMaestro-macOS-arm64
-            mac-app-dir: release/mac-arm64
             mac-cpu: arm64
             files: |
               release/*.dmg
@@ -54,7 +52,6 @@ jobs:
           - os: macos-15-intel
             package: package:mac:intel
             artifact: ForgeMaestro-macOS-x64
-            mac-app-dir: release/mac
             mac-cpu: x86_64
             files: |
               release/*.dmg
@@ -89,10 +86,14 @@ jobs:
       - name: Smoke test packaged ForgeMaestro on macOS
         if: runner.os == 'macOS'
         env:
-          MAC_APP_DIR: ${{ matrix.mac-app-dir }}
           MAC_CPU: ${{ matrix.mac-cpu }}
         run: |
-          app="$MAC_APP_DIR/ForgeMaestro.app"
+          dmg=$(find release -maxdepth 1 -type f -name '*.dmg' -print)
+          test -f "$dmg"
+          mount_dir=$(mktemp -d "$RUNNER_TEMP/forge-dmg.XXXXXX")
+          hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir" >/dev/null' EXIT
+          app="$mount_dir/ForgeMaestro.app"
           executable="$app/Contents/MacOS/ForgeMaestro"
           resources="$app/Contents/Resources"
           test "$(uname -m)" = "$MAC_CPU"
@@ -101,7 +102,7 @@ jobs:
           test "$(lipo -archs "$resources/bin/deep-filter")" = "$MAC_CPU"
           codesign --verify --deep --strict "$app"
           "$resources/bin/uv" --version
-          MAESTRO_TEST_DEEP_FILTER="$PWD/$resources/bin/deep-filter" node --test desktop/denoise.test.cjs
+          MAESTRO_TEST_DEEP_FILTER="$resources/bin/deep-filter" node --test desktop/denoise.test.cjs
           MAESTRO_SMOKE=1 "$executable"
           node scripts/smoke-mcp.mjs "$executable" "$resources"
       - name: Train a sample voice on Intel macOS
@@ -130,7 +131,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.files }}
+          name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('{0}-attempt-{1}', matrix.artifact, github.run_attempt) || matrix.artifact }}
+          path: ${{ github.event_name == 'push' && runner.os == 'macOS' && 'release/*.dmg' || matrix.files }}
+          compression-level: 0
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 3 || (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && 14 || 7 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || github.event_name == 'workflow_dispatch' && 14 || 7 }}
+      - name: Upload the macOS ZIP separately on main
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ format('{0}-zip-attempt-{1}', matrix.artifact, github.run_attempt) }}
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

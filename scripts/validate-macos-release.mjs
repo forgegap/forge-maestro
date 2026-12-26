@@ -3,6 +3,12 @@ import { pathToFileURL } from 'node:url'
 
 const revisionPattern = /^[0-9a-f]{40}$/
 const desktopPlatforms = ['macos-15', 'macos-15-intel', 'windows-latest']
+const artifactNames = {
+  arm64: 'ForgeMaestro-macOS-arm64',
+  x64: 'ForgeMaestro-macOS-x64',
+  windows: 'ForgeMaestro-Windows-x64',
+}
+const digestPattern = /^sha256:[0-9a-f]{64}$/
 
 function requireCondition(condition, message) {
   if (!condition) throw new Error(message)
@@ -27,11 +33,33 @@ async function validateWorkflow(request, { workflow, event, sha, label }) {
     const analysis = jobs.filter((job) => job.name.startsWith('Analyze ('))
     requireCondition(analysis.length > 0 && analysis.every(succeeded), 'CodeQL analysis jobs must all succeed.')
   }
-  return run.id
+  return run
+}
+
+export async function resolveDesktopArtifacts(run, repositoryId, sha, request) {
+  const retry = 'Re-run all jobs of the exact-SHA main Desktop build to regenerate the artifacts.'
+  requireCondition(Number.isSafeInteger(run.id) && run.id > 0 &&
+    Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0 &&
+    Number.isSafeInteger(repositoryId) && repositoryId > 0 &&
+    run.repository?.id === repositoryId && run.head_repository?.id === repositoryId,
+  'Desktop build must come from this repository and have a valid run attempt.')
+  const { artifacts } = await request(`/actions/runs/${run.id}/artifacts?per_page=100`)
+  return Object.fromEntries(Object.entries(artifactNames).map(([platform, base]) => {
+    const name = `${base}-attempt-${run.run_attempt}`
+    const matches = artifacts.filter(artifact => artifact.name === name)
+    const [artifact] = matches
+    requireCondition(matches.length === 1 && artifact.expired === false &&
+      Number.isSafeInteger(artifact.id) && artifact.id > 0 && digestPattern.test(artifact.digest) &&
+      artifact.workflow_run?.id === run.id && artifact.workflow_run.head_sha === sha &&
+      artifact.workflow_run.head_branch === 'main' && artifact.workflow_run.repository_id === repositoryId &&
+      artifact.workflow_run.head_repository_id === repositoryId,
+    `Missing verified Desktop artifact ${name}. ${retry}`)
+    return [platform, { id: artifact.id, digest: artifact.digest }]
+  }))
 }
 
 export async function validateMacRelease(params, request) {
-  const { event, ref, sha, releaseTag, validateOnly, version } = params
+  const { event, ref, repositoryId, sha, releaseTag, validateOnly, version } = params
   requireCondition(event === 'workflow_dispatch' && ref === 'refs/heads/main', 'Dispatch this workflow from main.')
   requireCondition(revisionPattern.test(sha), 'Invalid release commit SHA.')
   requireCondition(typeof version === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version),
@@ -60,15 +88,17 @@ export async function validateMacRelease(params, request) {
   const scans = workflows.filter((workflow) => workflow.path === 'dynamic/github-code-scanning/codeql' && workflow.state === 'active')
   requireCondition(scans.length === 1 && Number.isSafeInteger(scans[0].id), 'An active CodeQL default setup workflow is required.')
   const codeqlRun = await validateWorkflow(request, { workflow: scans[0].id, event: 'dynamic', sha, label: 'CodeQL' })
-  return { version, desktopRun, codeqlRun }
+  const artifacts = await resolveDesktopArtifacts(desktopRun, repositoryId, sha, request)
+  return { version, desktopRun: desktopRun.id, codeqlRun: codeqlRun.id, artifacts }
 }
 
 async function main() {
-  const { GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_TOKEN, GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA,
-    RELEASE_TAG = '', VALIDATE_ONLY, GITHUB_OUTPUT } = process.env
+  const { GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_API_URL, GITHUB_TOKEN, GITHUB_EVENT_NAME,
+    GITHUB_REF, GITHUB_SHA, RELEASE_TAG = '', VALIDATE_ONLY, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env
   requireCondition(GITHUB_REPOSITORY === 'forgegap/forge-maestro' && GITHUB_API_URL === 'https://api.github.com',
     'Run the release workflow in forgegap/forge-maestro.')
-  requireCondition(GITHUB_TOKEN && GITHUB_OUTPUT && ['true', 'false'].includes(VALIDATE_ONLY), 'Missing release workflow context.')
+  requireCondition(GITHUB_TOKEN && GITHUB_OUTPUT && GITHUB_STEP_SUMMARY && ['true', 'false'].includes(VALIDATE_ONLY),
+    'Missing release workflow context.')
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   const request = async (path, { allowNotFound = false } = {}) => {
     const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}${path}`, {
@@ -84,12 +114,20 @@ async function main() {
     return response.json()
   }
   const result = await validateMacRelease({
-    event: GITHUB_EVENT_NAME, ref: GITHUB_REF, sha: GITHUB_SHA, releaseTag: RELEASE_TAG,
+    event: GITHUB_EVENT_NAME, ref: GITHUB_REF, repositoryId: Number(GITHUB_REPOSITORY_ID),
+    sha: GITHUB_SHA, releaseTag: RELEASE_TAG,
     validateOnly: VALIDATE_ONLY === 'true', version,
   }, request)
   console.log(`Verified protected main ${GITHUB_SHA}, Desktop run ${result.desktopRun}, CodeQL run ${result.codeqlRun}.`)
   if (RELEASE_TAG) console.log(`Verified signed, unpublished release tag ${RELEASE_TAG}.`)
-  await appendFile(GITHUB_OUTPUT, `version=${result.version}\n`)
+  await appendFile(GITHUB_OUTPUT, `version=${result.version}\nartifacts=${JSON.stringify(result.artifacts)}\n`)
+  const windows = result.artifacts.windows
+  await appendFile(GITHUB_STEP_SUMMARY, [
+    `Verified Desktop build for \`${GITHUB_SHA}\`.`,
+    `[Download the verified Windows artifact](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${result.desktopRun}/artifacts/${windows.id}).`,
+    `Windows artifact ZIP digest \`${windows.digest}\`.`,
+    '',
+  ].join('\n\n'))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
