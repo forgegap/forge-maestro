@@ -30,6 +30,7 @@ jobs:
       actions: read
     outputs:
       version: ${{ steps.release.outputs.version }}
+      artifacts: ${{ steps.release.outputs.artifacts }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -94,6 +95,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     environment: macos-signing
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -105,12 +109,18 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: node scripts/stage-uv.mjs "darwin-$MAC_ARCH"
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Stage the verified Desktop app
+        run: node scripts/desktop-release-artifacts.mjs "$MAC_ARCH" "$RUNNER_TEMP/verified-desktop"
         env:
           MAC_ARCH: ${{ matrix.arch }}
+          ARTIFACT_ID: ${{ fromJSON(needs.preflight.outputs.artifacts)[matrix.arch].id }}
+          ARTIFACT_DIGEST: ${{ fromJSON(needs.preflight.outputs.artifacts)[matrix.arch].digest }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
       - name: Sign the macOS DMG
-        run: bash scripts/sign-macos-release.sh "$MAC_ARCH" sign
+        run: bash scripts/sign-macos-release.sh "$MAC_ARCH" sign "$RUNNER_TEMP/verified-desktop/ForgeMaestro.app"
         env:
           MAC_ARCH: ${{ matrix.arch }}
           CSC_LINK: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}

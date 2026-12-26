@@ -9,6 +9,7 @@ fi
 
 target_arch=${1:-arm64}
 phase=${2:-all}
+verified_app=${3:-}
 case "$target_arch" in
   arm64) mac_cpu=arm64 ;;
   x64) mac_cpu=x86_64 ;;
@@ -18,6 +19,14 @@ case "$phase" in
   all|sign|notarize) ;;
   *) echo 'Choose all, sign or notarize.' >&2; exit 1 ;;
 esac
+if [[ -n "$verified_app" && "$phase" != sign ]]; then
+  echo 'Use a verified app only with the sign phase.' >&2
+  exit 1
+fi
+if [[ "${GITHUB_ACTIONS:-}" == true && "$phase" != notarize && -z "$verified_app" ]]; then
+  echo 'CI signing requires the app from the verified Desktop run.' >&2
+  exit 1
+fi
 
 # CI injects only a certificate for the signing step and only a notary key
 # for the notarization step. Preserve the combined local invocation without
@@ -50,6 +59,7 @@ dmg="release/ForgeMaestro-${version}-mac-${target_arch}.dmg"
 scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/maestro-sign.XXXXXX")
 mount_dir="$scratch/mount"
 key_path="$scratch/AuthKey.p8"
+keychain="$scratch/release.keychain-db"
 mounted=0
 
 cleanup() {
@@ -57,7 +67,11 @@ cleanup() {
     hdiutil detach "$mount_dir" >/dev/null || true
   fi
   local temporary_file
-  for temporary_file in "$key_path" "$scratch/entitlements.plist" "$scratch/notary-submission.json" "$scratch/notary-result.json"; do
+  if [[ -f "$keychain" ]]; then
+    security delete-keychain "$keychain" >/dev/null || true
+  fi
+  for temporary_file in "$key_path" "$scratch/developer-id.p12" "$scratch/entitlements.plist" \
+      "$scratch/notary-submission.json" "$scratch/notary-result.json"; do
     if [[ -f "$temporary_file" ]]; then
       unlink "$temporary_file" || true
     fi
@@ -109,28 +123,76 @@ unmount_dmg() {
   mounted=0
 }
 
-verify_app() {
-  local app="$mount_dir/ForgeMaestro.app"
+verify_arch() {
+  local app="$1"
   local executable="$app/Contents/MacOS/ForgeMaestro"
   local uv="$app/Contents/Resources/bin/uv"
   local denoiser="$app/Contents/Resources/bin/deep-filter"
-  codesign --verify --deep --strict --verbose=2 "$app"
-  verify_publisher "$app" executable
-  codesign --verify --strict --verbose=2 "$uv"
-  verify_publisher "$uv" executable
-  codesign --verify --strict --verbose=2 "$denoiser"
-  verify_publisher "$denoiser" executable
   if [[ "$(lipo -archs "$executable")" != "$mac_cpu" || "$(lipo -archs "$uv")" != "$mac_cpu" || "$(lipo -archs "$denoiser")" != "$mac_cpu" ]]; then
     printf 'Expected %s app executable, uv and DeepFilterNet in the disk image.\n' "$mac_cpu" >&2
     return 1
   fi
 }
 
+verify_app() {
+  local app="$mount_dir/ForgeMaestro.app"
+  verify_arch "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+  verify_publisher "$app" executable
+  local binary
+  for binary in uv deep-filter; do
+    codesign --verify --strict --verbose=2 "$app/Contents/Resources/bin/$binary"
+    verify_publisher "$app/Contents/Resources/bin/$binary" executable
+  done
+}
+
+sign_verified_app() {
+  local entitlements="$1"
+  local certificate="$scratch/developer-id.p12"
+  local identity="Developer ID Application: Mustro, Inc ($APPLE_TEAM_ID)"
+  local keychain_password certificate_password certificate_data
+  certificate_data="${CSC_LINK:?Set CSC_LINK to the base64-encoded Developer ID certificate.}"
+  certificate_password="${CSC_KEY_PASSWORD:?Set CSC_KEY_PASSWORD to the Developer ID export password.}"
+  unset CSC_LINK CSC_KEY_PASSWORD
+  verify_arch "$verified_app"
+  codesign --verify --deep --strict "$verified_app"
+
+  keychain_password=$(openssl rand -hex 32)
+  (umask 077; printf '%s' "$certificate_data" | base64 -D > "$certificate")
+  unset certificate_data
+  security create-keychain -p "$keychain_password" "$keychain"
+  security unlock-keychain -p "$keychain_password" "$keychain"
+  security import "$certificate" -k "$keychain" -T /usr/bin/codesign -P "$certificate_password"
+  unlink "$certificate"
+  unset certificate_password
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+  unset keychain_password
+
+  node --input-type=module - "$verified_app" "$identity" "$keychain" "$entitlements" <<'JS'
+import { readFileSync } from 'node:fs'
+import { signApp } from '@electron/osx-sign'
+
+const [app, identity, keychain, entitlements] = process.argv.slice(2)
+const { build } = JSON.parse(readFileSync('package.json', 'utf8'))
+await signApp({
+  app, identity, keychain, platform: 'darwin', type: 'distribution',
+  ignore: build.mac.signIgnore,
+  optionsForFile: () => ({ entitlements, hardenedRuntime: true }),
+})
+JS
+  verify_publisher "$verified_app" executable
+  pnpm exec electron-builder --mac dmg "--$target_arch" --publish never \
+    --prepackaged "$verified_app" -c.dmg.writeUpdateInfo=false
+  codesign --sign "$identity" --keychain "$keychain" --timestamp "$dmg"
+  security delete-keychain "$keychain"
+
+  # The main Desktop run already compared the staged runtime notices to those
+  # in this bundle. Compare the resulting DMG to the same verified notices.
+  mkdir -p build/runtime
+  cp "$verified_app/Contents/Resources/bin/"*-LICENSE-*.txt build/runtime/
+}
+
 sign_dmg() {
-  if [[ "$(lipo -archs build/runtime/uv)" != "$mac_cpu" || "$(lipo -archs build/runtime/deep-filter)" != "$mac_cpu" ]]; then
-    printf 'Stage the native runtimes for darwin-%s before signing.\n' "$target_arch" >&2
-    return 1
-  fi
   local entitlements="$scratch/entitlements.plist"
   cat > "$entitlements" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -144,13 +206,21 @@ sign_dmg() {
 </dict>
 </plist>
 PLIST
-  pnpm exec electron-builder --mac dmg "--$target_arch" --publish never \
-    "-c.mac.identity=Mustro, Inc ($APPLE_TEAM_ID)" \
-    -c.mac.forceCodeSigning=true \
-    -c.mac.hardenedRuntime=true \
-    "-c.mac.entitlements=$entitlements" \
-    "-c.mac.entitlementsInherit=$entitlements" \
-    -c.dmg.sign=true
+  if [[ -n "$verified_app" ]]; then
+    sign_verified_app "$entitlements"
+  else
+    if [[ "$(lipo -archs build/runtime/uv)" != "$mac_cpu" || "$(lipo -archs build/runtime/deep-filter)" != "$mac_cpu" ]]; then
+      printf 'Stage the native runtimes for darwin-%s before signing.\n' "$target_arch" >&2
+      return 1
+    fi
+    pnpm exec electron-builder --mac dmg "--$target_arch" --publish never \
+      "-c.mac.identity=Mustro, Inc ($APPLE_TEAM_ID)" \
+      -c.mac.forceCodeSigning=true \
+      -c.mac.hardenedRuntime=true \
+      "-c.mac.entitlements=$entitlements" \
+      "-c.mac.entitlementsInherit=$entitlements" \
+      -c.dmg.sign=true
+  fi
   unset CSC_LINK CSC_KEY_PASSWORD
   verify_dmg
   mount_dmg
