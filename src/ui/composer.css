@@ -30,7 +30,7 @@
 .composer-send i{
   color:var(--fg-on-spectrum);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
   background:var(--spectrum);margin-left:10px;box-shadow:0 0 20px var(--fg-peri-wash),0 0 20px var(--fg-peri-wash);
-  transition:transform .16s var(--ease)
+  transition:transform var(--fg-dur-spring-snap) var(--fg-spring-snap)
 }
 .composer-send:enabled:hover{color:var(--ink)}
 .composer-send:enabled:hover i{transform:scale(1.08)}

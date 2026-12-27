@@ -183,7 +183,7 @@
   height: calc(100dvh - 20px);
   width: 360px;
 }
-.voice-drawer[open] { animation: voice-drawer-in .22s var(--ease) }
+.voice-drawer[open] { animation: voice-drawer-in var(--fg-dur-spring-settle) var(--fg-spring-settle) }
 @keyframes voice-drawer-in {
   from { transform: translateX(28px); opacity: 0 }
   to { transform: none; opacity: 1 }

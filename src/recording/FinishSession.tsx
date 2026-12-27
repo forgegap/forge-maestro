@@ -200,6 +200,7 @@ export function FinishSession({
   const page = Math.max(0, Math.min(pages - 1, pageIndex));
   const start = page * pageSize;
   function turnPage(next: number) {
+    audioActions.onStop();
     setPageIndex(next);
     pageTop.current?.focus();
     pageTop.current?.scrollIntoView({ block: "start" });
@@ -258,6 +259,7 @@ export function FinishSession({
       </div>
       <div className="rec-review-toolbar" tabIndex={-1} ref={pageTop}>
         <SelectField aria-label="Recording scripts" value={section} onChange={event => {
+          audioActions.onStop();
           setSection(event.target.value as Section);
           setPageIndex(0);
         }}>
@@ -270,7 +272,7 @@ export function FinishSession({
           className="button button-ghost rec-review-listen"
           aria-pressed={flaggedOnly}
           disabled={!flaggedOnly && flaggedCount === 0}
-          onClick={() => { setFlaggedOnly(!flaggedOnly); setPageIndex(0); }}
+          onClick={() => { audioActions.onStop(); setFlaggedOnly(!flaggedOnly); setPageIndex(0); }}
         >
           <Headphones size={14} aria-hidden="true" />
           Listen again{flaggedCount > 0 && ` (${flaggedCount})`}

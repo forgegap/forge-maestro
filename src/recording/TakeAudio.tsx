@@ -6,6 +6,7 @@ import type { AudioVariant, Clip } from "../contracts";
 type AudioClip = Pick<Clip, "id" | "text" | "recordingId" | "enhancement" | "audioVariant">;
 export type TakeAudioActions = {
   projectId: string;
+  onStop: () => void;
   onPlayerStart: (audio: HTMLAudioElement) => void;
   playingClip: string | null;
   busyClips: ReadonlySet<string>;
@@ -31,6 +32,8 @@ export function TakePreview({ clip, actions, disabled, waveformOnly = false }: {
   const { projectId } = actions;
   const variant = clip.audioVariant ?? "original";
   useEffect(() => {
+    setFailed(false);
+    setUrl("");
     let disposed = false;
     let objectUrl = "";
     const target = element.current!;

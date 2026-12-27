@@ -673,7 +673,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   }
 
   const audioActions: TakeAudioActions = {
-    projectId: project.id, playingClip, busyClips,
+    projectId: project.id, playingClip, busyClips, onStop: stopPlayback,
     onPlayerStart: audio => {
       if (player.current !== audio) stopPlayback();
       player.current = audio;

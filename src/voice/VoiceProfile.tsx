@@ -273,7 +273,7 @@ function VoiceDeliveryForm({ model, onSave }: {
 
   return <div className="voice-deliveries">
     <details className="voice-delivery voice-disclosure">
-      <summary aria-label="Add a delivery">
+      <summary>
         <span>Saved deliveries</span><Plus size={16} className="voice-disclosure-chevron" aria-hidden="true" />
       </summary>
       <form className="voice-profile-form voice-disclosure-body" onSubmit={event => void save(event)}>

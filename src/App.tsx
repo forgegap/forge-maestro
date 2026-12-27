@@ -328,12 +328,27 @@ function Setup({ runtime, jobs, onCreate, onClose, onIntegrations, run, themeCon
   </div>
 }
 
+// Match save_reference_recordings and model_reference in the VoxCPM2 runner.
+// Prefer a complete 3–10s reference, then the shortest longer take, then a shorter one.
+function defaultReference(samples: Studio['projects'][number]['clips']) {
+  const eligible = samples.filter(clip => clip.durationMs >= 1000)
+  const style = (clip: typeof samples[number]) => (clip.style || 'neutral').trim().toLowerCase()
+  const preferred = eligible.find(clip => style(clip) === 'neutral') ?? eligible[0]
+  if (!preferred) return
+  function rank(ms: number) {
+    return ms < 3000 ? 0 : ms > 10000 ? 1 : 2
+  }
+  return eligible.filter(clip => style(clip) === style(preferred)).sort((a, b) =>
+    rank(b.durationMs) - rank(a.durationMs) ||
+    (a.durationMs > 10000 ? a.durationMs - b.durationMs : b.durationMs - a.durationMs)
+  )[0]
+}
+
 function ReferencePreview({ projectId, samples }: {
   projectId: string
   samples: Studio['projects'][number]['clips']
 }) {
-  const candidate = samples.find(clip => clip.durationMs >= 3000 && clip.durationMs <= 10000)
-    ?? samples.find(clip => clip.durationMs >= 1000)
+  const candidate = defaultReference(samples)
   const promptId = candidate?.id
   const variant = candidate?.audioVariant
   const [url, setUrl] = useState('')
@@ -598,6 +613,7 @@ function SpeechResult({ job: last, run, report, label, model }: {
 }) {
   const [audio, setAudio] = useState<{ jobId: string; url: string }>()
   useEffect(() => {
+    setAudio(undefined)
     if (!last || last.state !== 'succeeded') return
     let alive = true
     let url = ''
@@ -942,10 +958,11 @@ export default function App() {
           {selectedModel ? <PlayVoice models={models} selected={selectedModel} setSelected={model => selectVoice(model.id)} state={state} run={run} report={onError} /> :
             <Empty icon={<Library size={26} />} title="No trained voices yet" description="Train a voice to generate audio." action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />}
         </>}
+        {page === 'dialogue' && !selectedModel && <div className="page-title"><h1>Dialogue</h1></div>}
         {page === 'dialogue' && (selectedModel
           ? <DialogueEditor models={models} selectedModelId={selectedModel.id} busy={trainingExists}
             onGenerate={turns => window.maestro.startDialogue({ turns })}
-            result={<SpeechResult job={state.jobs.find(job => job.dialogue)} run={run} report={onError} label="Dialogue generation" />} />
+            result={<SpeechResult job={state.jobs.find(job => job.dialogue)} run={run} report={onError} label="Dialogue" />} />
           : <Empty icon={<MessagesSquare size={26} />} title="Train a voice to make dialogue"
             description="Once a voice is ready, you can use it for any speaker turn."
             action={<button className="button button-primary" onClick={() => go('train')}>Open training <ArrowRight size={16} /></button>} />)}
