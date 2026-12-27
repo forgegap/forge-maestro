@@ -612,8 +612,10 @@ function SpeechResult({ job: last, run, report, label, model }: {
   label: string
 }) {
   const [audio, setAudio] = useState<{ jobId: string; url: string }>()
+  const [loadFailed, setLoadFailed] = useState(false)
   useEffect(() => {
     setAudio(undefined)
+    setLoadFailed(false)
     if (!last || last.state !== 'succeeded') return
     let alive = true
     let url = ''
@@ -622,7 +624,12 @@ function SpeechResult({ job: last, run, report, label, model }: {
       const data = bytes instanceof Uint8Array ? new Uint8Array(bytes).buffer : bytes
       url = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }))
       setAudio({ jobId: last.id, url })
-    }).catch(error => { if (alive) report(error) })
+    }).catch(error => {
+      if (alive) {
+        setLoadFailed(true)
+        report(error)
+      }
+    })
     return () => { alive = false; if (url) URL.revokeObjectURL(url) }
   }, [last?.id, last?.state, report])
 
@@ -631,6 +638,7 @@ function SpeechResult({ job: last, run, report, label, model }: {
     return <JobCard job={last} label={label} cancel={() => void run(() => window.maestro.cancelJob({ jobId: last.id }))} />
   }
   if (audio && audio.jobId === last.id) return <AudioResult key={audio.jobId} jobId={audio.jobId} url={audio.url} label={label} model={model} />
+  if (loadFailed) return null
   return <p className="muted" role="status">Loading your audio…</p>
 }
 

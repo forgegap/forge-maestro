@@ -332,3 +332,13 @@
   .rec-switch input::before { display: none; }
   .rec-toggle > button[aria-pressed=true], .rec-prompt-row[aria-current], .rec-take-variant[data-selected=true] { border-color: Highlight; }
 }
+
+@media (max-height: 660px) {
+  .workspace[data-page=record] .workspace-content { padding-block: var(--fg-space-16); }
+  .rec-page-header { margin-bottom: 0; }
+  .rec-stage, .rec-capture-view { gap: var(--fg-space-12); }
+  .rec-record-mode { padding: var(--fg-space-16); gap: var(--fg-space-12); }
+  .rec-prompt { min-height: 80px; }
+  .rec-prompt .fg-display-md { font-size: 28px; }
+  .rec-scope { height: var(--fg-space-48); }
+}

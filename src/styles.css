@@ -453,9 +453,10 @@ progress:indeterminate{background:linear-gradient(90deg,var(--fg-well) 20%,var(-
 .logo-icon{width:18px;height:24px;position:relative;flex:none}
 .logo-icon::after{content:"";position:absolute;top:8.85px;left:8.7px;width:8.1px;height:8.1px;border-radius:50%;background:var(--spectrum)}
 .shell{display:grid;grid-template-columns:clamp(185px,var(--sidebar-preference,236px),min(380px,40vw)) minmax(0,1fr);height:100dvh;padding:10px 10px 10px 0}
-.sidebar{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;gap:24px;padding:14px}
+.sidebar{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;gap:24px;padding:14px;container:sidebar / inline-size}
 .sidebar-top{padding:4px 6px 8px;display:flex;align-items:center}
 .mac .sidebar-top{padding-top:20px}
+@container sidebar (max-width:175px){.sidebar-top .logo strong{font-size:17px}.project-picker{padding-inline:6px}}
 .sidebar-content{overflow:auto;display:flex;flex-direction:column;gap:24px;padding:5px;margin:-5px;scrollbar-width:thin}
 .sidebar-content>*{flex:none}
 .project-picker{position:relative;display:flex;align-items:center;gap:10px;min-height:58px;line-height:1.35;border-radius:14px;border:1px solid var(--fg-line-strong);padding:10px;font-size:13px;cursor:pointer}

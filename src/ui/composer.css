@@ -24,6 +24,7 @@
   field-sizing:content;min-height:72px;max-height:36vh;line-height:1.5;font-size:16px;scrollbar-width:thin
 }
 .composer-body>textarea::placeholder{color:var(--subtle)}
+.composer-body>textarea:focus-visible{caret-color:var(--fg-peri-ink)}
 .composer-bar,.composer-send{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .composer-send{background:transparent;border:0;color:var(--muted);font-size:12px;padding:0;margin-left:auto;border-radius:18px;flex-wrap:nowrap}
 .composer-send kbd{font:12px var(--mono);border:1px solid var(--fg-line-strong);border-radius:6px;padding:2px 6px}
