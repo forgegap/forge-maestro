@@ -1,60 +1,42 @@
-.device-readiness {
-  min-width: 0;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 16px;
-}
-
+.card.device-readiness { display: grid; gap: 16px; padding: 20px; }
 .device-readiness-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
-
-.device-readiness-heading {
-  flex: 1 1 135px;
-}
-
-.device-readiness-heading h2 {
-  font-size: 17px;
-}
-
-.device-readiness-status {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.device-readiness-status[data-tone="ready"] {
-  color: var(--green);
-}
-
-.device-readiness-status[data-tone="blocked"],
+.device-readiness-status.pill { max-width: 100%; white-space: normal; }
+.device-readiness-status[data-tone=ready] { color: var(--fg-mint-ink); background: var(--fg-mint-wash); }
+.device-readiness-status[data-tone=blocked] { color: var(--fg-danger); background: var(--fg-danger-wash); }
+.device-readiness-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .device-readiness-error,
-.device-readiness-issues [data-severity="blocker"] {
-  color: var(--danger);
+.device-readiness-issues [data-severity=blocker] { color: var(--danger); font-size: 13px; }
+.device-overview { display: grid; gap: 14px; margin: 0; }
+.device-overview > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fg-line);
 }
-
-.device-readiness-recheck {
-  min-height: 34px;
-  padding: 7px 11px;
-  font-size: 12px;
-}
-
-.device-readiness-error {
-  margin-top: 12px;
-  font-size: 13px;
-}
-
+.device-overview dt { display: flex; align-items: center; gap: 10px; }
+.device-overview svg { color: var(--fg-ink-2); flex: none; }
+.device-overview dd { margin: 0; color: var(--fg-ink-2); text-align: right; overflow-wrap: anywhere; }
+.device-actions { position: relative; }
+.device-readiness .button { min-height: 28px; padding: 6px 10px; font-size: 12px; gap: 6px; }
+.device-readiness .device-readiness-recheck { justify-self: start; padding-inline: 0 4px; }
+.device-actions > .device-readiness-recheck { position: absolute; left: 0; top: 0; }
+.device-readiness-details > summary.button { display: flex; width: fit-content; margin-left: auto; cursor: pointer; }
+.device-readiness-details[open] > summary svg { transform: rotate(180deg); }
+.device-readiness-count { color: var(--fg-amber-ink); }
 .device-readiness-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
-  margin: 8px 0 0;
+  margin: 16px 0 0;
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--rule);
@@ -83,7 +65,7 @@
 .device-readiness-metrics small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -110,35 +92,9 @@
   margin-top: 1px;
 }
 
-.device-readiness-header .section-icon { width: 36px; height: 36px; border-radius: 12px; }
-
-.device-readiness-details {
-  margin-top: 10px;
-  border-top: 1px solid var(--rule);
-  padding-top: 5px;
-}
-
-.device-readiness-details > summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  min-height: 36px;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 650;
-  list-style: none;
-}
-
-.device-readiness-details > summary::-webkit-details-marker { display: none; }
-.device-readiness-details > summary:hover { color: var(--ink); }
-.device-readiness-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-.device-readiness-count { font-weight: 500; }
-.device-readiness-details > summary svg { margin-left: auto; }
-.device-readiness-details[open] > summary svg { transform: rotate(180deg); }
-.device-readiness-actions { margin-top: 10px; }
 
 @media (max-width: 460px) {
   .device-readiness-metrics { grid-template-columns: 1fr; }
+  .device-actions > .device-readiness-recheck { position: static; }
+  .device-readiness-details > summary.button { margin: 6px 0; }
 }

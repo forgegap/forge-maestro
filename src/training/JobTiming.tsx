@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import type { Engine, Job, Studio, TrainingWorkload } from '../contracts'
 import type { DeviceReadinessReport } from '../device/DeviceReadiness'
 import { estimateModelChoice } from '../setup/ModelChoices'
@@ -8,6 +8,7 @@ import {
   formatElapsed, formatEstimate, remaining,
 } from './job-timing'
 import './job-timing.css'
+import './training.css'
 
 export function JobTiming({ job, runtime, history = [] }: {
   job: Job
@@ -68,28 +69,25 @@ export function TrainingOptions({ engine, name, defaultEpochs, workload, runtime
   const estimated = validEpochs ? estimateTraining(engine, runtime, workload, history) : undefined
   const reference = estimateModelChoice(engine, runtime, report)
   const canShowReference = report?.ready === true && !estimated && validEpochs && reference.duration !== 'Time varies'
-  return <details className="training-options">
-    <summary>
-      <span>Training passes</span>
-      <span className="training-options-value" data-invalid={!validEpochs}>
-        {validEpochs ? `${workload.epochs}${workload.epochs === defaultEpochs ? ' (default)' : ''}` : 'Enter 1 to 100'}
-      </span>
-      <ChevronDown size={16} aria-hidden="true" />
-    </summary>
-    <div className="training-options-content">
-      <div className="training-epoch-input">
+  return <div className="training-options">
+    <div className="training-epoch-input">
+      <div>
         <label htmlFor={id}>Passes (epochs)</label>
-        <input className="field epochs" id={id} aria-describedby={`${id}-help`} aria-invalid={!validEpochs} type="number" min={1} max={100} step={1}
-          disabled={disabled} value={workload.epochs || ''} onChange={event => onChange(Number(event.target.value))} />
+        <p id={`${id}-help`} className={validEpochs ? 'muted' : 'error'}>
+          {validEpochs ? `Each pass uses all recordings. The default for ${name} is ${defaultEpochs}.` : 'Enter a whole number from 1 to 100.'}
+        </p>
       </div>
-      <p id={`${id}-help`}>{validEpochs ? `Each pass reads all recordings. More passes take longer. The default for ${name} is ${defaultEpochs}.` : 'Enter a whole number from 1 to 100.'}</p>
-      {estimated ? <div className="training-estimate">
-        <strong>{formatEstimate(estimated)} of training</strong>
-        <p>Estimate from {estimated.runs === 1 ? 'a previous run' : `${estimated.runs} previous runs`}, adjusted for your recordings. Excludes setup.</p>
-      </div> : canShowReference && <div className="training-estimate">
-        <strong>{reference.duration} for a short first test</strong>
-        <p>{reference.basis.startsWith('If CUDA') ? `${reference.basis}. ` : ''}Default passes, after setup.</p>
-      </div>}
+      <input className="field epochs" id={id} aria-describedby={`${id}-help`} aria-invalid={!validEpochs} type="number" min={1} max={100} step={1}
+        disabled={disabled} value={workload.epochs || ''} onChange={event => onChange(Number(event.target.value))} />
     </div>
-  </details>
+    {engine === 'voxcpm2' && runtime.platform === 'darwin' && runtime.arch === 'arm64' &&
+      <p className="training-warning muted"><TriangleAlert size={16} aria-hidden="true" /> Fine-tuning on Apple Silicon is experimental and needs 64 GB of memory.</p>}
+    {estimated ? <div className="training-estimate">
+      <strong>{formatEstimate(estimated)} of training</strong>
+      <p>Estimate from {estimated.runs === 1 ? 'a previous run' : `${estimated.runs} previous runs`}, adjusted for your recordings. Excludes setup.</p>
+    </div> : canShowReference && <div className="training-estimate">
+      <strong>{reference.duration} for a short first test</strong>
+      <p>{reference.basis.startsWith('If CUDA') ? `${reference.basis}. ` : ''}Default passes, after setup.</p>
+    </div>}
+  </div>
 }

@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, Monitor, RefreshCw } from 'lucide-react'
+import { ChevronDown, CircleAlert, Cpu, HardDrive, Monitor, RefreshCw } from 'lucide-react'
 import { useId } from 'react'
 import type { Engine, TrainingMode } from '../contracts'
 import './device.css'
@@ -70,21 +70,15 @@ export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Pro
   const tone = error || report?.ready === false ? 'blocked' : report?.ready ? 'ready' : 'pending'
   const blockers = report?.issues.filter(issue => issue.severity === 'blocker') ?? []
   const recommendations = report?.issues.filter(issue => issue.severity === 'recommendation') ?? []
-  const showRecheck = !report || !report.ready || Boolean(error)
-
-  const recheck = <button className="button button-secondary device-readiness-recheck" type="button" onClick={onRecheck} disabled={checking}>
+  const recheck = <button className="button button-ghost device-readiness-recheck" type="button" onClick={onRecheck} disabled={checking}>
     <RefreshCw size={14} aria-hidden="true" /> {report || error ? 'Check again' : 'Check device'}
   </button>
 
   return (
-    <section className="device-readiness" aria-labelledby={id}>
+    <section className="card fg-lit device-readiness" aria-labelledby={id}>
       <header className="device-readiness-header">
-        <span className="section-icon" aria-hidden="true"><Monitor size={21} /></span>
-        <div className="device-readiness-heading">
-          <h2 id={id}>Device check</h2>
-          <p role="status" className="device-readiness-status" data-tone={checking ? 'pending' : tone}>{status}</p>
-        </div>
-        {showRecheck && recheck}
+        <h2 id={id} className="fg-title-sm">Device check</h2>
+        <span role="status" className="pill device-readiness-status" data-tone={checking ? 'pending' : tone}>{status}</span>
       </header>
       {error && <p className="device-readiness-error" role="alert">{error}</p>}
       {blockers.length > 0 && <ul className="device-readiness-issues" aria-label="Device requirements">
@@ -92,12 +86,18 @@ export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Pro
           <CircleAlert size={15} aria-hidden="true" /><span>{message}</span>
         </li>)}
       </ul>}
-      {report && (
+      {report && <dl className="device-overview fg-body-sm">
+        <div><dt><Monitor size={15} /> {platformName(report.device.platform, report.device.arch)}</dt><dd>{computeName(report.device)}</dd></div>
+        <div><dt><Cpu size={15} /> Memory</dt><dd>{space(report.device.totalMemoryBytes)}</dd></div>
+        <div><dt><HardDrive size={15} /> Free storage</dt><dd>{space(report.device.freeDiskBytes)}</dd></div>
+      </dl>}
+      {!report ? recheck : <div className="device-actions">
+        {recheck}
         <details className="device-readiness-details" aria-busy={checking}>
-          <summary>
-            <span>Device details</span>
-            {recommendations.length > 0 && <span className="device-readiness-count">{recommendations.length} {recommendations.length === 1 ? 'recommendation' : 'recommendations'}</span>}
-            <ChevronDown size={16} aria-hidden="true" />
+          <summary className="button button-secondary">
+            Device details
+            {recommendations.length > 0 && <span className="device-readiness-count" title="Recommendations">{recommendations.length}</span>}
+            <ChevronDown size={14} aria-hidden="true" />
           </summary>
           <dl className="device-readiness-metrics">
             <div>
@@ -135,9 +135,8 @@ export function DeviceReadinessPanel({ report, checking, error, onRecheck }: Pro
               ))}
             </ul>
           )}
-          {!showRecheck && <div className="device-readiness-actions">{recheck}</div>}
         </details>
-      )}
+      </div>}
     </section>
   )
 }

@@ -1,0 +1,42 @@
+@property --rim-angle{syntax:"<angle>";initial-value:0deg;inherits:false}
+@keyframes rim-turn{to{--rim-angle:360deg}}
+@keyframes sending{to{transform:rotate(360deg)}}
+:root{--spectrum:conic-gradient(var(--fg-coral),var(--fg-amber),var(--fg-mint),var(--fg-peri),var(--fg-coral))}
+.composer{
+  position:relative;min-width:0;border-radius:var(--fg-radius-4xl);padding:1px;
+  container:composer / inline-size
+}
+.composer::before,.composer::after{
+  content:"";position:absolute;pointer-events:none;inset:0;border-radius:inherit;opacity:.16;
+  background:conic-gradient(from var(--rim-angle),var(--fg-coral),var(--fg-amber),var(--fg-mint),var(--fg-peri),var(--fg-coral));
+  transition:opacity var(--fg-dur-slow) var(--ease)
+}
+.composer::before{inset:8px;filter:blur(26px);opacity:0}
+.composer:focus-within::after,.composer:focus-within::before{animation:rim-turn 6s linear infinite;opacity:1}
+.composer:focus-within::before{opacity:.35}
+.composer-body{
+  display:flex;flex-direction:column;gap:10px;position:relative;z-index:1;padding:16px 14px 12px 16px;
+  border-radius:calc(var(--fg-radius-4xl) - 1px);box-shadow:var(--shadow);
+  background:linear-gradient(color-mix(in srgb,var(--ink) 3%,transparent),transparent 50%),var(--surface)
+}
+.composer-body>textarea{
+  width:100%;border:0;padding:0;resize:vertical;outline:none;background:transparent;
+  field-sizing:content;min-height:72px;max-height:36vh;line-height:1.5;font-size:16px;scrollbar-width:thin
+}
+.composer-body>textarea::placeholder{color:var(--subtle)}
+.composer-body>textarea:focus-visible{caret-color:var(--fg-peri-ink)}
+.composer-bar,.composer-send{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.composer-send{background:transparent;border:0;color:var(--muted);font-size:12px;padding:0;margin-left:auto;border-radius:18px;flex-wrap:nowrap}
+.composer-send kbd{font:12px var(--mono);border:1px solid var(--fg-line-strong);border-radius:6px;padding:2px 6px}
+.composer-send i{
+  color:var(--fg-on-spectrum);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+  background:var(--spectrum);margin-left:10px;box-shadow:0 0 20px var(--fg-peri-wash),0 0 20px var(--fg-peri-wash);
+  transition:transform var(--fg-dur-spring-snap) var(--fg-spring-snap)
+}
+.composer-send:enabled:hover{color:var(--ink)}
+.composer-send:enabled:hover i{transform:scale(1.08)}
+.composer-send:enabled:active i{transform:scale(.94)}
+.composer-send .lucide-loader-circle{animation:sending 1.2s linear infinite}
+@container composer (max-width:630px){.composer-send kbd{display:none}.composer-send i{margin:0}}
+@container composer (max-width:540px){.composer-send span{display:none}.composer-bar{gap:6px}}
+@media(forced-colors:active){.composer-body>textarea{outline:1px solid CanvasText}.composer-send i{border:1px solid ButtonText}}

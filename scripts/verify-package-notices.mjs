@@ -35,6 +35,7 @@ async function verify(resources, electronNotices) {
   const files = [
     ['LICENSE'],
     ['THIRD_PARTY_NOTICES.md'],
+    ['public/fonts/Geist-OFL.txt', 'licenses/Geist-OFL.txt'],
     ['public/fonts/OFL-inter.txt', 'licenses/OFL-inter.txt'],
     ['public/fonts/OFL-bricolage-grotesque.txt', 'licenses/OFL-bricolage-grotesque.txt'],
     ['build/runtime/uv-LICENSE-APACHE.txt', 'bin/uv-LICENSE-APACHE.txt'],

@@ -86,3 +86,19 @@ export function SidebarResize({ onResize }: { onResize: (width: number | null) =
     onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
     onKeyDown={keyboard} onDoubleClick={() => onResize(null)} />
 }
+
+export function useCompactSidebar() {
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 1024)
+  const [collapsed, setCollapsed] = useState<boolean>()
+  useEffect(() => {
+    const breakpoint = window.matchMedia('(width < 1024px)')
+    function update() {
+      setNarrow(breakpoint.matches)
+      setCollapsed(undefined)
+    }
+    breakpoint.addEventListener('change', update)
+    return () => breakpoint.removeEventListener('change', update)
+  }, [])
+  const compact = collapsed ?? narrow
+  return [compact, () => setCollapsed(!compact)] as const
+}

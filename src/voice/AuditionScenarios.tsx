@@ -27,7 +27,7 @@ const scenarios = [
 
 export function AuditionScenarios({ onSelect, disabled }: { onSelect: (text: string) => void; disabled?: boolean }) {
   return <section className="voice-audition" aria-label="Voice audition">
-    <div className="title-line"><h3>Try a sample</h3><StudioInfo topic="audition" /></div>
+    <div className="title-line"><h3 className="fg-title-sm">Try a sample</h3><StudioInfo topic="audition" /></div>
     <div className="voice-scenarios">
       {scenarios.map(({ name, icon: Icon, text }) => <button
         key={name}

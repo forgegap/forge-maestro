@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, FileUp,
-  Headphones, Mic, Pause, RotateCcw, SkipForward, Square,
+  ArrowLeft, ArrowRight, Check, FileUp,
+  Mic, Pause, RotateCcw, SkipBack, SkipForward, Square, Volume2,
 } from "lucide-react";
+import { SelectField } from "../ui/SelectField";
 import { engines } from "../catalog";
 import type { AudioVariant, Job, Project, Studio } from "../contracts";
 import { RecordingExamplePreparation, recordingExamplePreparation } from "../setup/RecordingExamplePreparation";
@@ -10,7 +11,7 @@ import { AudioImports } from "./AudioImports";
 import { TakeAudio, takePlaybackKey, type TakeAudioActions } from "./TakeAudio";
 import { FinishSession, type ReviewClip } from "./FinishSession";
 import { useTakeReview } from "./take-review";
-import { RecordingProgress } from "./RecordingProgress";
+import { RecordingProgress, InputMonitor } from "./RecordingProgress";
 import { AUDIO_FILE_ACCEPT, importAudio, openMicrophone, SpeechCapture, type Take } from "./capture";
 import { evaluationPassages, expressionPrompts, longPromptsForLevel, promptsForLevel, professionalPassages, professionalPrompts,
   recordingPrompts, referencePrompts, trainingPrompts, type Prompt, type RecordingLevel } from "./corpus";
@@ -71,17 +72,18 @@ function formatDuration(milliseconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function RecordingSession({ project, onDone, initialSection = "training", canIdentifyBackgroundSounds, jobs, onRefresh }: {
+export default function RecordingSession({ project, onDone, initialSection = "training", initialSource = "record", canIdentifyBackgroundSounds, jobs, onRefresh }: {
   project: Project;
   onDone: () => void;
   initialSection?: RecordingEntry;
+  initialSource?: Source;
   canIdentifyBackgroundSounds: boolean;
   jobs: Job[];
   onRefresh: () => Promise<Studio>;
 }) {
   const [clips, setClips] = useState(() => Object.fromEntries(project.clips.map((clip) => [clip.id, clip])));
   const clipsRef = useRef(clips);
-  const [source, setSource] = useState<Source>("record");
+  const [source, setSource] = useState<Source>(initialSource);
   const [view, setView] = useState<View>("capture");
   const [extraLine, setExtraLine] = useState<Prompt | null>(null);
   const captureHeading = useRef<HTMLHeadingElement>(null);
@@ -116,7 +118,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     () => Object.fromEntries(recordingPrompts.filter((prompt) => prompt.cue).map((prompt) => [prompt.id, clips[prompt.id]?.text ?? ""])),
   );
   const customTextRef = useRef(customText);
-  const meter = useRef<HTMLDivElement>(null);
+  const levels = useRef<number[]>([]);
+  const player = useRef<HTMLAudioElement | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const microphone = useRef<CaptureHandle | null>(null);
   const buffer = useRef<SpeechCapture | null>(null);
@@ -169,6 +172,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
       cancelExample();
       microphone.current?.close();
       microphone.current = null;
+      player.current?.pause();
       playback.current?.audio.pause();
       if (playback.current) URL.revokeObjectURL(playback.current.url);
       playback.current = null;
@@ -205,11 +209,15 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     const button = selected.current;
     const list = button?.closest("ol");
     if (!button || !list) return;
+    if (view !== "capture" || source !== "record") return;
     const row = button.getBoundingClientRect();
     const viewport = list.getBoundingClientRect();
     if (row.top < viewport.top) list.scrollTop -= viewport.top - row.top;
-    if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom;
-  }, [index, section, view]);
+    if (row.bottom > viewport.bottom) {
+      // Leave the previous row in view to keep the reader oriented after advancing.
+      list.scrollTop += row.top - viewport.top - row.height - 4;
+    }
+  }, [index, section, source, view]);
 
   function cancelExample() {
     const pending = pendingExample.current;
@@ -218,6 +226,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   }
 
   function stopPlayback() {
+    player.current?.pause();
+    player.current = null;
     playbackRequest.current++;
     cancelExample();
     setExampleJobId(null);
@@ -236,7 +246,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     microphone.current = null;
     target.current = null;
     buffer.current = null;
-    if (meter.current) meter.current.style.setProperty("--level", "0");
+    levels.current = [];
     setRecorded({ hasSpeech: false, seconds: 0 });
     setPhase("idle");
   }
@@ -260,6 +270,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     if (!microphone.current || !active.text) return false;
     target.current = active;
     buffer.current = new SpeechCapture(microphone.current.sampleRate, guide.maxClipSeconds);
+    levels.current = [];
     updateAt.current = 0;
     setRecorded({ hasSpeech: false, seconds: 0 });
     setPhase("listening");
@@ -412,10 +423,12 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   function onSamples(samples: Float32Array) {
     if (!buffer.current || !target.current) return;
     const activity = buffer.current.push(samples);
+    // Hold a rolling window of real worklet levels without re-rendering on every block.
+    levels.current.push(activity.level);
+    if (levels.current.length > 224) levels.current.shift();
     const now = performance.now();
     if (now - updateAt.current > 68) {
       updateAt.current = now;
-      if (meter.current) meter.current.style.setProperty("--level", activity.level.toFixed(3));
       setRecorded({ hasSpeech: activity.hasSpeech, seconds: activity.seconds });
     }
     const manual = isPassage(target.current.section);
@@ -635,7 +648,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
 
   function reviewAudio(id: string) {
     const clip = clips[id];
-    return { durationMs: clip?.durationMs, enhancement: clip?.enhancement, audioVariant: clip?.audioVariant };
+    return { recordingId: clip?.recordingId, durationMs: clip?.durationMs, enhancement: clip?.enhancement, audioVariant: clip?.audioVariant };
   }
 
   function reviewClips(): ReviewClip[] {
@@ -660,7 +673,11 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
   }
 
   const audioActions: TakeAudioActions = {
-    playingClip, busyClips,
+    projectId: project.id, playingClip, busyClips, onStop: stopPlayback,
+    onPlayerStart: audio => {
+      if (player.current !== audio) stopPlayback();
+      player.current = audio;
+    },
     onPlay: (id, atMs, variant) => void play(id, atMs, variant),
     onSelect: (id, variant) => void changeClip(id, variant),
     onEnhance: id => void changeClip(id),
@@ -676,14 +693,17 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
     phase === "connecting" ? "Allow microphone access" :
     phase === "saving" ? "Saving take" :
     phase === "listening" ? recorded.hasSpeech ? "Recording" : "Listening for speech" :
-    current ? "Take saved" : "Microphone off";
+    examplePlaying ? "Playing example" : "Microphone off";
+  const plan = plans.find(option => option.id === level) ?? plans[1];
+  const listening = phase === "listening";
+  const totalLines = plannedLines.length + (level === "professional" ? longReads.length : 0);
+  const recordedLines = plannedCount + (level === "professional" ? longReadsSaved : 0);
 
   return (
     <section className="recording-session" aria-label="Recording studio">
       {view !== "capture" && <>
         <FinishSession mode={view} clips={reviewClips()}
-          totalLines={plannedLines.length + (level === "professional" ? longReads.length : 0)}
-          recordedLines={plannedCount + (level === "professional" ? longReadsSaved : 0)}
+          totalLines={totalLines} recordedLines={recordedLines} plan={plan.name}
           savedMs={savedMs} targetMs={level === "professional" ? guide.targetMs[level] : undefined} scan={takeReview.scan} soundScan={takeReview.soundScan} audioActions={audioActions}
           onFinish={() => { stopPlayback(); onDone(); }} onReview={() => setView("review")}
           onBack={showCapture} onLongReads={(level === "quality" || level === "professional") && longReadsSaved < longReads.length
@@ -694,216 +714,191 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
           onOpenLine={openReviewLine} />
         {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
       </>}
-      <div className="rec-capture-view" hidden={view !== "capture"}>
-      <header className="rec-page-header">
-        <div>
-          <button type="button" className="rec-back" onClick={() => void leaveCapture("project")} disabled={disabled}>
-            <ArrowLeft size={16} aria-hidden="true" /> {project.name}
+      <div className="rec-capture-view" data-source={source} hidden={view !== "capture"}>
+        <header className="rec-page-header">
+          <h1 className="fg-display-md" ref={captureHeading} tabIndex={-1}>Recording studio</h1>
+          <button type="button" className="button button-secondary" onClick={() => void leaveCapture("finish")} disabled={disabled}>
+            Finish recording <ArrowRight size={16} aria-hidden="true" />
           </button>
-          <h1 ref={captureHeading} tabIndex={-1}>Recording studio</h1>
-          {enhancingCount > 0 && <p role="status">Removing noise from {enhancingCount} {enhancingCount === 1 ? "take" : "takes"}…</p>}
-        </div>
-        <button type="button" className="button button-secondary" onClick={() => void leaveCapture("finish")} disabled={disabled}>
-          Finish recording <ArrowRight size={16} aria-hidden="true" />
-        </button>
-      </header>
-
-      <fieldset className="rec-plans" disabled={disabled || phase === "listening"}>
-        <legend>Recording plan</legend>
-        <div className="rec-plan-options">
-          {plans.map(plan => <label key={plan.id} className="rec-plan">
-            <input name="recording-plan" type="radio" checked={level === plan.id} onChange={() => void chooseLevel(plan.id)} />
-            <span><strong>{plan.name}</strong><small>{plan.detail}</small></span>
-          </label>)}
-        </div>
-      </fieldset>
-
-      <div className="rec-layout">
-        <div className="rec-stage" data-source={source}>
-          <div className="rec-source" role="group" aria-label="Audio source">
-            <button type="button" aria-pressed={source === "record"} disabled={disabled} onClick={() => void chooseSource("record")}>
-              <Mic size={16} aria-hidden="true" /> Record audio
-            </button>
-            <button type="button" aria-pressed={source === "import"} disabled={disabled} onClick={() => void chooseSource("import")}>
-              <FileUp size={16} aria-hidden="true" /> Import files
-            </button>
-          </div>
-          <div className="rec-mode" hidden={source !== "import"}>
-            <AudioImports maxSeconds={guide.maxClipSeconds} saved={samples.filter(clip => clip.id.startsWith("I-"))}
-              audioActions={audioActions} onBusy={setImporting} onSave={async draft => {
-                const take = await importAudio(draft.file, guide.maxClipSeconds);
-                if (mounted.current) await storeTake(draft.id, draft.transcript.trim(), "Neutral", take);
-              }} />
-            {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
-          </div>
-          <div className="rec-mode rec-record-mode" hidden={source !== "record"}>
-          <div className="rec-stage-top">
-            <div className="rec-mark"><Mic size={22} aria-hidden="true" /></div>
-            {passage ? <div className="rec-passage-actions">
-              <span className="rec-manual-label">Manual advance</span>
-              {phase === "listening"
-                ? <button type="button" className="button button-primary" onClick={nextLine}>
-                    <Check size={17} aria-hidden="true" /> Save passage
-                  </button>
-                : startButton}
-            </div> : <label className="rec-switch">
-              <input
-                type="checkbox"
-                checked={auto}
-                onChange={(event) => { autoRef.current = event.target.checked; setAuto(event.target.checked); }}
-              />
-              <span className="rec-switch-track" aria-hidden="true" />
-              Hands-free
-            </label>}
-          </div>
-
-          <div className="rec-prompt" key={prompt.id}>
-            <div className="rec-prompt-meta">
-              <span className="rec-delivery">{prompt.style}</span>
-              <span>{section === "training" && index >= script.length ? "From another plan"
-                : `${passage ? "Passage" : "Line"} ${index + 1} of ${script.length}`}</span>
-              <button type="button" className="button button-ghost rec-example-trigger"
-                aria-expanded={!exampleReady ? exampleSetupOpen : undefined}
-                disabled={disabled || phase !== "idle" || !text.trim() ||
-                  (exampleReady && !examplePending && !examplePlaying && jobs.some(job => job.state === "queued" || job.state === "running"))}
-                onClick={() => exampleReady ? void playExample() : setExampleSetupOpen(open => !open)}>
-                {examplePending || examplePlaying ? <Square size={14} aria-hidden="true" /> : <Headphones size={15} aria-hidden="true" />}
-                {examplePending ? "Cancel example" : examplePlaying ? "Stop example" : "Hear example"}
-              </button>
-            </div>
-            {prompt.cue ? (
-              <div className="rec-custom">
-                <label htmlFor="maestro-custom-line">{prompt.cue}</label>
-                <textarea
-                  id="maestro-custom-line"
-                  value={text}
-                  maxLength={500}
-                  rows={3}
-                  placeholder="Write the sentence you’ll read aloud"
-                  disabled={disabled || phase === "listening"}
-                  onChange={(event) => {
-                    stopPlayback();
-                    const next = { ...customText, [prompt.id]: event.target.value };
-                    customTextRef.current = next;
-                    setCustomText(next);
-                  }}
-                />
-              </div>
-            ) : passage ? <p className="rec-passage-text">{text}</p> : <h2>{text}</h2>}
-            {deliveryNote && <p>{deliveryNote}</p>}
-            {examplePending && <p className="rec-example-status" role="status">{exampleJob?.stage ?? "Preparing example…"}</p>}
-            {!exampleReady && exampleSetupOpen && phase === "idle" && <RecordingExamplePreparation jobs={jobs} compact disabled={disabled} />}
-          </div>
-
-          <div className="rec-monitor">
-            <div className="rec-monitor-header">
-              <span className="rec-monitor-status" data-live={phase === "listening"} role="status">
-                <span className="rec-monitor-dot" aria-hidden="true" /> {phaseText}
-              </span>
-              <span className="rec-time">{formatDuration(phase === "listening" ? recorded.seconds * 1000 : current?.durationMs ?? 0)}</span>
-            </div>
-            <div className="rec-meter" aria-hidden="true" ref={meter}><div /></div>
-            <p>{passage ? `Save when finished. Max ${guide.maxClipSeconds} seconds.`
-              : auto ? "Pause to save and advance." : "Choose Save and next when ready."}</p>
-            {currentPace !== null && phase !== "listening" && <p className="rec-passage-pace">Saved pace: about {currentPace} words per minute, including pauses.</p>}
-          </div>
-
-          <div className="rec-actions">
-            {phase === "listening" ? (
-              <button type="button" className="button button-secondary" onClick={() => {
-                if (passage) { stopCapture(); setError(""); setNotice("Current recording discarded."); }
-                else void pause();
-              }}>
-                {passage ? <><Square size={17} aria-hidden="true" /> Discard take</> : <><Pause size={17} aria-hidden="true" /> Pause</>}
-              </button>
-            ) : !passage && startButton}
-            <button type="button" className="button button-ghost" onClick={() => importInput.current?.click()} disabled={disabled || phase === "listening" || !text.trim()}>
-              <FileUp size={16} aria-hidden="true" /> Import take
-            </button>
-            <input type="file" accept={AUDIO_FILE_ACCEPT} aria-label={`Import a take for this ${unit}`} hidden ref={importInput} onChange={(event) => void importRecording(event)} />
-          </div>
-
-          {current && <TakeAudio clip={current} actions={audioActions} disabled={disabled || phase === "listening"} />}
-
-          {error ? (
-            <div className="rec-feedback-row">
-              <p className="rec-feedback rec-error" role="alert">{error}</p>
-              {failedTake.current && (
-                <button type="button" className="button button-secondary" onClick={() => {
-                  const failed = failedTake.current;
-                  if (failed) void save(failed.take, failed.active, failed.next);
-                }}>Try saving again</button>
-              )}
-            </div>
-          ) : notice ? <p className="rec-feedback" role="status"><Check size={15} aria-hidden="true" /> {notice}</p> : null}
-
-          <footer className="rec-controls">
-            <button type="button" className="button button-ghost" onClick={() => move(-1)} disabled={disabled || index === 0}>
-              <ChevronLeft size={17} aria-hidden="true" /> Previous {unit}
-            </button>
-            <div>
-              {phase === "listening" && canAdvance && (
-                <button type="button" className="button button-ghost" onClick={() => move(1)}>
-                  <SkipForward size={15} aria-hidden="true" /> Skip {unit}
-                </button>
-              )}
-              {(!passage || phase !== "listening") && <button type="button" className="button button-secondary"
-                onClick={nextLine} disabled={disabled || (!canAdvance && phase !== "listening")}>
-                {phase === "listening" ? (canAdvance ? "Save and next" : "Save take") : `Next ${unit}`}
-                <ChevronRight size={17} aria-hidden="true" />
-              </button>}
-            </div>
-          </footer>
-          </div>
-        </div>
-
-        <aside className="rec-sidebar" aria-label="Recording progress and script">
+        </header>
+        {enhancingCount > 0 && <p role="status" className="rec-note">Removing noise from {enhancingCount} {enhancingCount === 1 ? "take" : "takes"}…</p>}
+        {source === "record" && <div className="rec-planbar">
+          <label className="rec-plan-field">
+            Recording plan
+            <SelectField value={level} title={plan.detail} disabled={disabled || listening}
+              onChange={event => void chooseLevel(event.target.value as RecordingLevel)}>
+              {plans.map(option => <option key={option.id} value={option.id} title={option.detail}>{option.name}</option>)}
+            </SelectField>
+          </label>
           <RecordingProgress savedMs={savedMs} liveMs={liveMs} targetMs={guide.targetMs[level]}
-            clipCount={samples.length} minimumClips={guide.minimumClips} recording={captureActive && section !== "evaluation"} />
-        <section className="rec-queue" hidden={source !== "record"} aria-label="Recording script">
-          <header className="rec-queue-header">
-            <div><AudioLines size={19} aria-hidden="true" /><h2>Recording script</h2></div>
-          </header>
-          <div className="rec-sections" role="group" aria-label="Script sections">
-            {scriptSections.map(item => (
-              <button key={item.id} type="button" aria-pressed={section === item.id}
-                onClick={() => jump(item.id)} disabled={disabled}>{item.label}</button>
-            ))}
-          </div>
-          {section === "expression" && <p className="rec-expression-note">Reactions and expressive takes count toward training.</p>}
-          {section === "long" && <p className="rec-expression-note">{level === "professional"
-            ? "Take breaks between reads. Include both promo and everyday delivery."
-            : "Practice sustained pacing, breaths and emphasis."}</p>}
-          {section === "evaluation" && <p className="rec-expression-note">Compare these takes in Voice Library. They are excluded from training.</p>}
-          <div className="rec-progress">
-            <progress value={recordedCount} max={script.length} aria-label={`Recorded ${unit}s`} />
-            <span>{recordedCount} of {script.length} {unit}s saved{passageMs > 0
-              ? ` · ${formatDuration(passageMs)} recorded · ${passageStyles} ${passageStyles === 1 ? "delivery" : "deliveries"}` : ""}</span>
-          </div>
-          <ol className="rec-prompt-list">
-            {queue.map((item, i) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="rec-prompt-row"
-                  ref={i === index ? selected : undefined}
-                  aria-current={i === index ? "step" : undefined}
-                  onClick={() => jump(section, i)}
-                  disabled={disabled}
-                >
-                  <span className="rec-row-check">
-                    {clips[item.id] ? <Check size={15} aria-label="Saved" /> : <Circle size={13} aria-hidden="true" />}
-                  </span>
-                  <span><strong>{item.id}{item.coverage ? ` · ${item.coverage}` : ""}</strong><span>{clips[item.id]?.text
-                    ?? (item.text || (section === "expression" ? "Your own expression" : "Your own sentence"))}</span></span>
+            recorded={recordedLines} total={totalLines} recording={captureActive && section !== "evaluation"} />
+        </div>}
+
+        <div className="rec-layout">
+          <div className="rec-stage">
+            <div className="rec-stage-top">
+              <div className="rec-toggle" role="group" aria-label="Audio source">
+                <button type="button" aria-pressed={source === "record"} disabled={disabled} onClick={() => void chooseSource("record")}>
+                  Record audio
                 </button>
-              </li>
-            ))}
-          </ol>
-        </section>
-          <details className="rec-model-tip"><summary><span>Recording tips</span><ChevronDown size={15} aria-hidden="true" /></summary><p>{guide.tip}</p></details>
-        </aside>
-      </div>
+                <button type="button" aria-pressed={source === "import"} disabled={disabled} onClick={() => void chooseSource("import")}>
+                  Import files
+                </button>
+              </div>
+              {source === "record" && (passage
+                ? <span className="rec-note">Manual advance</span>
+                : <label className="rec-switch">
+                    Hands-free
+                    <input type="checkbox" role="switch" checked={auto}
+                      onChange={event => { autoRef.current = event.target.checked; setAuto(event.target.checked); }} />
+                  </label>)}
+            </div>
+            <div className="rec-mode" hidden={source !== "import"}>
+              <AudioImports maxSeconds={guide.maxClipSeconds} saved={samples.filter(clip => clip.id.startsWith("I-"))}
+                audioActions={audioActions} onBusy={setImporting} onSave={async draft => {
+                  const take = await importAudio(draft.file, guide.maxClipSeconds);
+                  if (mounted.current) await storeTake(draft.id, draft.transcript.trim(), "Neutral", take);
+                }} />
+              {error && <p className="rec-feedback rec-error" role="alert">{error}</p>}
+            </div>
+            {source === "record" && <>
+              <div className="rec-record-mode card fg-lit" data-live={listening}>
+                <div className="rec-prompt-meta">
+                  <span className="fg-eyebrow">{prompt.id} · {prompt.style}</span>
+                  <button type="button" className="button button-ghost rec-example-trigger"
+                    aria-expanded={!exampleReady ? exampleSetupOpen : undefined}
+                    disabled={disabled || phase !== "idle" || !text.trim() ||
+                      (exampleReady && !examplePending && !examplePlaying && jobs.some(job => job.state === "queued" || job.state === "running"))}
+                    onClick={() => exampleReady ? void playExample() : setExampleSetupOpen(open => !open)}>
+                    {examplePending || examplePlaying ? <Square size={14} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+                    {examplePending ? "Cancel example" : examplePlaying ? "Stop example" : "Hear example"}
+                  </button>
+                </div>
+                <div className="rec-prompt" key={prompt.id}>
+                  {prompt.cue ? (
+                    <div className="rec-custom">
+                      <label htmlFor="maestro-custom-line">{prompt.cue}</label>
+                      <textarea
+                        className="field" id="maestro-custom-line"
+                        value={text}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="Write the sentence you’ll read aloud"
+                        disabled={disabled || phase === "listening"}
+                        onChange={(event) => {
+                          stopPlayback();
+                          const next = { ...customText, [prompt.id]: event.target.value };
+                          customTextRef.current = next;
+                          setCustomText(next);
+                        }}
+                      />
+                    </div>
+                  ) : passage ? <p className="rec-passage-text">{text}</p> : <h2 className="fg-display-md">{text}</h2>}
+                  {deliveryNote && <p className="rec-note">{deliveryNote}</p>}
+                  {examplePending && <p className="rec-example-status" role="status">{exampleJob?.stage ?? "Preparing example…"}</p>}
+                  {!exampleReady && exampleSetupOpen && phase === "idle" && <RecordingExamplePreparation jobs={jobs} compact disabled={disabled} />}
+                </div>
+
+                {current && phase === "idle" ? <>
+                  <TakeAudio clip={current} actions={audioActions} disabled={disabled} />
+                  {currentPace !== null && <p className="rec-note">Saved pace of about {currentPace} words per minute, including pauses.</p>}
+                </> : <InputMonitor live={listening} status={phaseText} seconds={recorded.seconds} levels={levels.current}
+                  hint={passage ? `Save when finished. Max ${guide.maxClipSeconds} seconds.`
+                    : auto ? "Pause speaking to save and advance." : "Choose Save and next when ready."} />}
+
+                <div className="rec-actions">
+                  {listening ? <>
+                    <button type="button" className="button button-secondary" onClick={() => {
+                      if (passage) { stopCapture(); setError(""); setNotice("Current recording discarded."); }
+                      else void pause();
+                    }}>
+                      {passage ? <><Square size={17} aria-hidden="true" /> Discard take</> : <><Pause size={17} aria-hidden="true" /> Pause</>}
+                    </button>
+                    <button type="button" className="button button-primary" onClick={nextLine}>
+                      <Check size={16} aria-hidden="true" /> {passage ? "Save passage" : canAdvance ? "Save and next" : "Save take"}
+                    </button>
+                  </> : <>
+                    {startButton}
+                    <button type="button" className="button button-secondary" onClick={() => importInput.current?.click()} disabled={disabled || !text.trim()}>
+                      <FileUp size={16} aria-hidden="true" /> Import take
+                    </button>
+                  </>}
+                  <input type="file" accept={AUDIO_FILE_ACCEPT} aria-label={`Import a take for this ${unit}`} hidden ref={importInput} onChange={(event) => void importRecording(event)} />
+                </div>
+
+                {error ? (
+                  <div className="rec-feedback-row">
+                    <p className="rec-feedback rec-error" role="alert">{error}</p>
+                    {failedTake.current && (
+                      <button type="button" className="button button-secondary" onClick={() => {
+                        const failed = failedTake.current;
+                        if (failed) void save(failed.take, failed.active, failed.next);
+                      }}>Try saving again</button>
+                    )}
+                  </div>
+                ) : notice ? <p className="rec-feedback" role="status"><Check size={15} aria-hidden="true" /> {notice}</p> : null}
+
+              </div>
+              <footer className="rec-controls">
+                <button type="button" className="button button-ghost" onClick={() => move(-1)} disabled={disabled || index === 0}>
+                  <SkipBack size={15} aria-hidden="true" /> Previous
+                </button>
+                <span>{section === "training" && index >= script.length ? "From another plan" : `${index + 1} of ${script.length}`}</span>
+                <button type="button" className="button button-ghost" disabled={disabled || !canAdvance} onClick={() => move(1)}>
+                  {current && !listening ? "Next" : "Skip"} {unit} <SkipForward size={15} aria-hidden="true" />
+                </button>
+              </footer>
+            </>}
+          </div>
+
+          {source === "record" && <aside className="rec-queue" aria-label="Recording script">
+            <h2 className="fg-title-sm">Recording script</h2>
+            <SelectField aria-label="Script section" value={section} disabled={disabled}
+              onChange={event => jump(event.target.value as Section)}>
+              {scriptSections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </SelectField>
+            {section === "expression" && <p className="rec-expression-note">Reactions and expressive takes count toward training.</p>}
+            {section === "long" && <p className="rec-expression-note">{level === "professional"
+              ? "Take breaks between reads. Include both promo and everyday delivery."
+              : "Practice sustained pacing, breaths and emphasis."}</p>}
+            {section === "evaluation" && <p className="rec-expression-note">Compare these takes in Voice Library. They are excluded from training.</p>}
+            {(section !== "training" || level === "professional") && <div className="rec-section-progress">
+              <progress value={recordedCount} max={script.length} aria-label={`Recorded ${unit}s`} />
+              <span>{recordedCount} of {script.length} {unit}s saved{passageMs > 0
+                ? ` · ${formatDuration(passageMs)} recorded · ${passageStyles} ${passageStyles === 1 ? "delivery" : "deliveries"}` : ""}</span>
+            </div>}
+            <ol className="rec-prompt-list">
+              {queue.map((item, i) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="rec-prompt-row"
+                    ref={i === index ? selected : undefined}
+                    aria-current={i === index ? "step" : undefined}
+                    onClick={() => jump(section, i)}
+                    disabled={disabled}
+                    title={[item.id, item.coverage, item.text || item.cue].filter(Boolean).join(" · ")}
+                  >
+                    <span className="fg-data">
+                      {clips[item.id] && index !== i ? <Check size={15} aria-label="Saved" /> : String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span className="rec-line">{clips[item.id]?.text ?? (item.text || item.cue || "Your own sentence")}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <details className="rec-model-tip">
+              <summary>Recording tips</summary>
+              <p>{plan.detail} {guide.tip}</p>
+              <p>{samples.length} {samples.length === 1 ? "clip" : "clips"} saved · {guide.minimumClips} to start training</p>
+              <p>{formatDuration(savedMs + liveMs)} of {formatDuration(guide.targetMs[level])} recommended audio{liveMs > 0 ? " including this take" : ""}</p>
+              <progress aria-label="Training audio" value={Math.min(savedMs + liveMs, guide.targetMs[level])} max={guide.targetMs[level]} />
+            </details>
+          </aside>}
+        </div>
+        <button type="button" className="rec-back" onClick={() => void leaveCapture("project")} disabled={disabled}>
+          <ArrowLeft size={16} aria-hidden="true" /> {project.name}
+        </button>
       </div>
     </section>
   );
