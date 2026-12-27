@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <path id="tile" d="M372 100H652C752 100 808 100 866 158C924 216 924 272 924 372V652C924 752 924 808 866 866C808 924 752 924 652 924H372C272 924 216 924 158 866C100 808 100 752 100 652V372C100 272 100 216 158 158C216 100 272 100 372 100Z" />
+    <linearGradient id="face" x2="0.22" y2="1">
+      <stop stop-color="#303045" />
+      <stop offset="0.49" stop-color="#111118" />
+      <stop offset="1" stop-color="#07070c" />
+    </linearGradient>
+    <linearGradient id="edge" x2="0.15" y2="1">
+      <stop stop-color="#a3a2b6" />
+      <stop offset="0.22" stop-color="#373746" />
+      <stop offset="0.72" stop-color="#17171f" />
+      <stop offset="1" stop-color="#44445d" />
+    </linearGradient>
+    <radialGradient id="reflection">
+      <stop stop-color="#8a90ff" stop-opacity=".17" />
+      <stop offset="1" stop-color="#8a90ff" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ff6a45" stop-opacity=".13" />
+      <stop offset="1" stop-color="#ff6a45" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <use href="#tile" fill="url(#face)" stroke="url(#edge)" stroke-width="5" />
+  <ellipse cx="369" cy="651" rx="260" ry="260" fill="url(#reflection)" />
+  <ellipse cx="700" cy="358" rx="213" ry="236" fill="url(#glow)" />
+  <g transform="translate(202 283) scale(5.15)">
+    <defs>
+      <linearGradient id="coral" gradientUnits="userSpaceOnUse" x1="119" y1="5" x2="96" y2="1.52">
+        <stop offset="0" stop-color="#ffc542" />
+        <stop offset="0.22" stop-color="#ff8158" />
+        <stop offset="0.59" stop-color="#ff6a45" />
+        <stop offset="1" stop-color="#bc2334" />
+      </linearGradient>
+      <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="96" y1="16" x2="69" y2="10.1">
+        <stop offset="0" stop-color="#96f6d4" />
+        <stop offset="0.22" stop-color="#52e4b1" />
+        <stop offset="0.59" stop-color="#34d399" />
+        <stop offset="1" stop-color="#007766" />
+      </linearGradient>
+      <linearGradient id="peri" gradientUnits="userSpaceOnUse" x1="34" y1="19" x2="58" y2="70">
+        <stop offset="0" stop-color="#c5caff" />
+        <stop offset="0.22" stop-color="#a3a8ff" />
+        <stop offset="0.59" stop-color="#8a90ff" />
+        <stop offset="1" stop-color="#4f45db" />
+      </linearGradient>
+    </defs>
+    <path fill="url(#coral)" d="M92 8Q97 5.2 102 3C112 -1.5 121 5 118.5 16.5L105 82H92Q87.9 82 87 76.2L86 70 82 26Z" />
+    <path fill="url(#mint)" d="M63 14Q71 9 78 5.5C84 2.5 89 3.5 92 8C94 11 94.5 14 94 17L86 70L81.5 42C80.9 38 77 38 75.3 41L53 79 51 50Z" />
+    <path fill="url(#peri)" d="M1 82 14 40Q15.6 35 20 32Q35 21.5 50 14C55 11.5 60 11.5 63 14C65.5 16 66 19.4 65 24L53 79L40 42C39 39 35.4 39 34.2 42L21.6 78Q20.2 82 16 82Z" />
+  </g>
+</svg>
