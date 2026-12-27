@@ -9,9 +9,12 @@ ForgeMaestro turns text into speech in your voice, locally on Mac and Windows.</
   <a href="https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.exe"><strong>Windows x64</strong></a>
 </p>
 
-![Home with a revised ferry announcement and playable waveform.](docs/media/composer.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/composer.png">
+  <img src="docs/media/composer.gif" alt="In Home, change the ferry departure from six to seven, generate the new reading and play it back." width="100%">
+</picture>
 
-*Screenshots show a [source build](#build-from-source) with sample projects and synthetic audio. [v0.6.1](https://github.com/forgegap/forge-maestro/releases/tag/v0.6.1) has an earlier layout.*
+*Demo recorded in the desktop app with a sample project and simulated speech generation. [View a still image](docs/media/composer.png).*
 
 ## Try a one-word edit
 
@@ -65,7 +68,7 @@ On Intel Macs, choose **Qwen3-TTS**. Record your takes, then select **Train mode
 - Try **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). **Long reads** covers connected speech and **Expressions** covers reactions. **Listening test** takes stay out of training.
 - Import up to 32 MB per file. Clip limits are 45 seconds, or 30 for VoxCPM2 and F5-TTS.
 - Prepare Kokoro 82M for pronunciation examples. Maestro generates and caches each example on first play.
-- The source build uses DeepFilterNet3 locally. Compare each original take with the enhanced version and keep your favorite. Run **Check saved takes** or, on supported devices, **Check background sounds**.
+- Maestro reduces background noise locally with DeepFilterNet3. Compare each original take with the enhanced version and keep your favorite. Run **Check saved takes** or, on supported devices, **Check background sounds**.
 - For VoxCPM2, choose **Fine-tune (LoRA)** to train on saved takes. Other engines let you set epochs. Audition the result in **Voice library**. [Voice quality guide](docs/voice-quality.md)
 
 </details>
