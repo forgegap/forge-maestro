@@ -239,7 +239,16 @@
 .rec-prompt-row:focus-visible { outline-offset: -2px; }
 .rec-model-tip summary { cursor: pointer; font-weight: 500; }
 .rec-model-tip summary::marker { color: var(--fg-ink-3); }
-.rec-model-tip p { margin-top: var(--fg-space-8); }
+.rec-model-tip p, .rec-model-tip progress { margin-top: var(--fg-space-8); }
+.rec-prompt .rec-example-preparation {
+  display: grid;
+  justify-items: center;
+  gap: var(--fg-space-10);
+  padding: var(--fg-space-16);
+  border-radius: var(--fg-radius-lg);
+  background: var(--fg-well);
+  font-size: 13px;
+}
 
 .rec-import, .rec-import-list, .rec-import-form, .rec-import-saved {
   display: grid;

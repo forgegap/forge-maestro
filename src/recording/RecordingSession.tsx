@@ -804,7 +804,7 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
                   {currentPace !== null && <p className="rec-note">Saved pace of about {currentPace} words per minute, including pauses.</p>}
                 </> : <InputMonitor live={listening} status={phaseText} seconds={recorded.seconds} levels={levels.current}
                   hint={passage ? `Save when finished. Max ${guide.maxClipSeconds} seconds.`
-                    : auto ? "Pause to save and advance." : "Choose Save and next when ready."} />}
+                    : auto ? "Pause speaking to save and advance." : "Choose Save and next when ready."} />}
 
                 <div className="rec-actions">
                   {listening ? <>
@@ -891,7 +891,8 @@ export default function RecordingSession({ project, onDone, initialSection = "tr
               <summary>Recording tips</summary>
               <p>{plan.detail} {guide.tip}</p>
               <p>{samples.length} {samples.length === 1 ? "clip" : "clips"} saved · {guide.minimumClips} to start training</p>
-              <p>{formatDuration(savedMs)} of {formatDuration(guide.targetMs[level])} recommended audio</p>
+              <p>{formatDuration(savedMs + liveMs)} of {formatDuration(guide.targetMs[level])} recommended audio{liveMs > 0 ? " including this take" : ""}</p>
+              <progress aria-label="Training audio" value={Math.min(savedMs + liveMs, guide.targetMs[level])} max={guide.targetMs[level]} />
             </details>
           </aside>}
         </div>

@@ -18,7 +18,7 @@ export function takePlaybackKey(id: string, variant: AudioVariant) {
   return `${id}:${variant}`;
 }
 
-// Avoid opening audio files for offscreen takes or hidden import drafts.
+// Preload nearby cards without opening all of the recordings in a large import list.
 export function TakePreview({ clip, actions, disabled, waveformOnly = false }: {
   clip: AudioClip;
   actions: TakeAudioActions;
@@ -33,6 +33,7 @@ export function TakePreview({ clip, actions, disabled, waveformOnly = false }: {
   useEffect(() => {
     let disposed = false;
     let objectUrl = "";
+    const target = element.current!;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting || disposed) return;
       observer.disconnect();
@@ -42,8 +43,8 @@ export function TakePreview({ clip, actions, disabled, waveformOnly = false }: {
         objectUrl = URL.createObjectURL(new Blob([data], { type: "audio/wav" }));
         setUrl(objectUrl);
       }).catch(() => { if (!disposed) setFailed(true); });
-    });
-    observer.observe(element.current!);
+    }, { root: target.closest(".workspace-content"), rootMargin: "800px 0px" });
+    observer.observe(target);
     return () => {
       disposed = true;
       observer.disconnect();
