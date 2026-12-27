@@ -156,3 +156,13 @@
   .setup-privacy { display: none; }
   .setup-top .logo { margin-right: auto; }
 }
+@media (max-height: 767px) {
+  .setup { --setup-top: 56px; --setup-inset: 10px; }
+  .setup-panel { padding-block: 8px; }
+  .setup-panel, .setup-question, .naming-form { gap: 14px; }
+  .setup-question h1 { font-size: 34px; margin-block: 4px; }
+  .setup-question .job-list, .setup-question .device-overview, .setup-question .setup-model-list { gap: 10px; }
+  .setup-question .card.device-readiness, .setup-question .card.model-files { padding: 12px 16px; gap: 10px; }
+  .setup-question .device-overview > div { padding-top: 8px; }
+  .setup-question .setup-model-card { padding-block: 12px; }
+}
