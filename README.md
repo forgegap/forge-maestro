@@ -1,17 +1,42 @@
-# ForgeMaestro
+<h1 align="center"><img src="docs/media/maestro.png" alt="ForgeMaestro" width="100%"></h1>
 
-ForgeMaestro is a desktop studio for training and using your own text-to-speech voice. Record guided takes or import audio, train with an open-weight model and turn scripts into speech. Your recordings, checkpoints and generated audio stay on your computer.
+<p align="center"><strong>Fix a voiceover after you’ve packed up the mic.</strong><br>
+ForgeMaestro turns text into speech in your voice, locally on Mac and Windows.</p>
+
+<p align="center">
+  <a href="https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-mac-arm64.dmg"><strong>Mac (Apple silicon)</strong></a> ·
+  <a href="https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-mac-x64.dmg"><strong>Mac (Intel)</strong></a> ·
+  <a href="https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.exe"><strong>Windows x64</strong></a>
+</p>
+
+![Home with a revised ferry announcement and playable waveform.](docs/media/composer.png)
+
+*Screenshots show a [source build](#build-from-source) with sample projects and synthetic audio. [v0.6.1](https://github.com/forgegap/forge-maestro/releases/tag/v0.6.1) has an earlier layout.*
+
+## Try a one-word edit
+
+Your travel film is ready. Then the ferry company changes its timetable.
+
+```text
+At dawn, the harbor belongs to the gulls.
+[pause] The first ferry leaves at six.
+```
+
+Pick a [saved voice](#record-and-train-a-voice) in **Home** or **Voice library**. Paste the script and select **Generate audio**. Change *six* to *seven* and generate again. For suspense, move `[pause]` just before *seven* and regenerate.
+
+Select **Save audio** to export the full reading. Recordings, checkpoints and generated audio stay on your computer.
+
+No mic? [Use an MCP client](#connect-an-ai-client-through-mcp) to try six built-in English voices.
 
 ## Install or build
 
-- [Download for Mac (Apple Silicon)](https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-mac-arm64.dmg). Open the DMG and drag ForgeMaestro to Applications.
-- [Download for Windows (x64)](https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.exe). Run the installer to install ForgeMaestro for your Windows account. For the portable version, download the Windows ZIP from [Releases](https://github.com/forgegap/forge-maestro/releases), extract it and open `ForgeMaestro.exe`.
+Mac users can drag ForgeMaestro from the DMG to Applications. On Windows, run the installer for your account or extract the [portable ZIP](https://github.com/forgegap/forge-maestro/releases/latest/download/ForgeMaestro-windows-x64.zip) and open `ForgeMaestro.exe`. [All releases](https://github.com/forgegap/forge-maestro/releases) · [ForgeGap](https://forgegap.ai/maestro)
 
-You can also find the downloads on the [ForgeGap product page](https://forgegap.ai/maestro).
+Setup downloads the runtime and model. Training and synthesis run locally. Examples, background sound checks and non-WAV export may need separate downloads.
 
 ### Build from source
 
-Use Node.js 22.12 or newer and pnpm 10. On an Apple Silicon Mac, run:
+Use Node.js 22.12 or newer and pnpm 10. These commands build for Apple silicon.
 
 ```bash
 git clone https://github.com/forgegap/forge-maestro.git
@@ -20,57 +45,92 @@ pnpm install --frozen-lockfile
 pnpm package:mac
 ```
 
-On an Intel Mac, use `pnpm package:mac:intel` to build a DMG and ZIP. On Windows x64, use `pnpm package:win` to build the per-user setup EXE and portable ZIP. The packages are written to `release/` and bundle uv and DeepFilterNet3. Local Mac builds are ad hoc signed and local Windows builds are unsigned. See [Contributing](CONTRIBUTING.md) for a development setup.
-
-The first model setup needs an internet connection to download its runtime and model files. Once those files are available, training and synthesis run locally. The optional recording examples, background sound check and non-WAV export can need separate first-use downloads.
+On Intel Macs, finish with `pnpm package:mac:intel`. On Windows x64, use `pnpm package:win`. Installers and ZIPs in `release/` include uv and DeepFilterNet3. Local builds use ad hoc signing on Mac and remain unsigned on Windows. [Development setup](CONTRIBUTING.md)
 
 ## Record and train a voice
 
-1. Create a voice project. VoxCPM2 is recommended on compatible hardware. Run the device check and prepare your chosen model in **Training**.
-2. In **Record**, choose **Quick clone**, **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). Read guided prompts or import audio with exact transcripts. Source files can be up to 32 MB and clips up to 45 seconds (30 for VoxCPM2 and F5-TTS).
-3. Optionally prepare Kokoro 82M in setup or recording to hear pronunciation examples generated and cached on first play. **Long reads** covers connected speech and **Expressions** covers vocal reactions. **Listening test** takes are excluded from training.
-4. Maestro reduces background noise locally with DeepFilterNet3 after each take. Listen to the original and enhanced versions and choose which to use. Review recordings using **Check saved takes** and, on supported devices, **Check background sounds**.
-5. For VoxCPM2, choose reference cloning or LoRA fine-tuning in **Training**. For other engines, choose epochs. Audition your voice in **Voice library**. [Voice quality guide](docs/voice-quality.md)
+Use your own voice or recordings you have permission to use.
 
-Train only on your own voice or recordings you have permission to use.
+1. Choose personal or commercial use. Select **VoxCPM2** and run the device check. On compatible hardware, prepare the model, name your project and select **Open recording studio**.
+2. In **Record**, choose **Quick clone**. Save a clean take of 3 to 10 seconds or import one with an exact transcript.
+3. In **Training**, choose **Reference clone**, then **Clone voice**. Once it’s ready, select **Open voice** and try the [ferry script](#try-a-one-word-edit).
+
+On Intel Macs, choose **Qwen3-TTS**. Record your takes, then select **Train model** in **Training**.
+
+![Live waveform below a recording prompt.](docs/media/recording.png)
+
+<details>
+<summary>Improve a recording or train on longer reads</summary>
+
+- Try **Balanced**, **Quality** or **Professional** (30 minutes of saved audio). **Long reads** covers connected speech and **Expressions** covers reactions. **Listening test** takes stay out of training.
+- Import up to 32 MB per file. Clip limits are 45 seconds, or 30 for VoxCPM2 and F5-TTS.
+- Prepare Kokoro 82M for pronunciation examples. Maestro generates and caches each example on first play.
+- The source build uses DeepFilterNet3 locally. Compare each original take with the enhanced version and keep your favorite. Run **Check saved takes** or, on supported devices, **Check background sounds**.
+- For VoxCPM2, choose **Fine-tune (LoRA)** to train on saved takes. Other engines let you set epochs. Audition the result in **Voice library**. [Voice quality guide](docs/voice-quality.md)
+
+</details>
 
 ## Generate audio
 
-- Use **Home** for a quick voice note, **Voice library** for a full script or **Dialogue** to assign different voices to speaker turns. Scripts support up to 20,000 characters.
-- Open **Narration settings** to set the speed, adjust energy or add a minimum pause between sentences. Energy adjusts pitch and presence. VoxCPM2 accepts emotion and delivery instructions in natural language. VoxCPM2, GPT-SoVITS, F5-TTS and Sesame support saved reference deliveries.
-- Use `[pause]` for a break within a script. To use `[laughs]`, import a laugh WAV in the voice’s profile first.
-- For Qwen, choose the script’s language under **Language**. For an unusual name or word, try a phonetic spelling or include it in your training recordings.
-- Export as WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC. The first export in a format other than WAV can download a local converter.
+In **Dialogue**, give each speaker a voice and select **Generate dialogue**.
 
+![Mara and Julian discuss the ferry schedule over two dialogue turns.](docs/media/dialogue.png)
+
+For scripts up to 20,000 characters, open **Voice library**. Use **Narration settings** to adjust speed, energy (pitch and presence) and sentence pauses.
+
+<details>
+<summary>Delivery, pronunciation and export formats</summary>
+
+- Give VoxCPM2 instructions like “Read softly, as if the passengers are still asleep.” VoxCPM2, GPT-SoVITS, F5-TTS and Sesame also support saved reference deliveries.
+- To use `[laughs]`, import a laugh WAV in the voice profile. For unusual names, try phonetic spelling or include them in training. For Qwen, set **Language** to the script’s language.
+- Save as WAV, MP3, M4A, FLAC, Ogg Vorbis, Opus, AIFF, WebM or AAC.
+
+</details>
 
 ## Connect an AI client through MCP
 
-In ForgeMaestro, open **Integrations** and enable local MCP. Select **Install** for Codex, Claude Desktop, Claude Code CLI or Grok Build.
+Open **Integrations**, enable local MCP and choose **Install** for Codex, Claude Desktop, Claude Code CLI or Grok Build. Start a new session and keep ForgeMaestro open. The client receives voice names and generation results.
 
-- For the **Claude Desktop** Code tab, quit and reopen Claude Desktop after installing, then start a local session. For manual setup, select **Copy setup** and add the `forge-maestro` entry under `mcpServers` in `claude_desktop_config.json`. On Mac, the file is at `~/Library/Application Support/Claude/claude_desktop_config.json`. On Windows, it is at `%APPDATA%\Claude\claude_desktop_config.json`. [Claude Desktop configuration guide](https://code.claude.com/docs/en/desktop#mcp-servers-from-the-claude-desktop-chat-app)
-- For **Claude Code CLI**, start a new session in your terminal after installing. The CLI uses the profile selected by `CLAUDE_CONFIG_DIR` when that variable is set.
+> List my ForgeMaestro voices. Use a built-in Kokoro voice to say “The first ferry leaves at seven.” Tell me where you saved the WAV.
 
-For Codex and Grok Build, start a new session after installing. You can also select **Copy setup** to configure an entry manually or choose **Other MCP clients** for a generic local stdio configuration.
+<details>
+<summary>Client setup and MCP tools</summary>
 
-Keep ForgeMaestro open while generating. The client can call `list_voices` to choose a built-in Kokoro 82M voice or a saved voice, `generate_speech` to submit a script and `get_speech` with the returned job ID to get status and the local WAV path. Use `cancel_speech` with the same job ID to cancel a generation started through MCP. Generation shares the app’s local queue and supports the voice’s languages, saved deliveries, narration settings and VoxCPM2 instructions. The MCP connection shares voice names and generation outputs with the client. ForgeMaestro handles synthesis on your computer.
+For the Claude Desktop Code tab, quit and reopen Claude Desktop, then start a local session. Claude Code CLI uses the profile in `CLAUDE_CONFIG_DIR` when set.
+
+For manual setup, choose **Copy setup** or **Other MCP clients** for local stdio. In [Claude Desktop](https://code.claude.com/docs/en/desktop#mcp-servers-from-the-claude-desktop-chat-app), add `forge-maestro` under `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json` on Mac or `%APPDATA%\Claude\claude_desktop_config.json` on Windows.
+
+| Tool | Result |
+| --- | --- |
+| `list_voices` | Built-in Kokoro 82M voices and saved voices |
+| `generate_speech` | A job ID in the app’s local queue |
+| `get_speech` | Job status and the local WAV path when ready |
+| `cancel_speech` | Cancels a generation started through MCP |
+
+Pass the job ID to the last two tools. Generation supports the voice’s languages, saved deliveries, narration settings and VoxCPM2 instructions.
+
+</details>
+
 
 ## Models
 
 | Model | Upstream weight license | ForgeMaestro support |
 | --- | --- | --- |
-| **VoxCPM2 2B** | [Apache 2.0](https://huggingface.co/openbmb/VoxCPM2) | Reference cloning, emotion instructions and LoRA fine-tuning on CUDA or experimental Apple Silicon. |
-| Qwen3-TTS 0.6B Base | [Apache 2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) | Apple Silicon MPS, NVIDIA CUDA when available or CPU fallback for training. Multilingual synthesis. |
-| GPT-SoVITS v2Pro | [MIT-tagged weights](https://huggingface.co/lj1995/GPT-SoVITS/tree/8f8857563c040d542de108a2c18b0425abd6c9c5) | English synthesis with a 3–10 second playback reference. |
+| **VoxCPM2 2B** | [Apache 2.0](https://huggingface.co/openbmb/VoxCPM2) | Reference cloning, emotion instructions and LoRA fine-tuning on CUDA or experimental Apple silicon. |
+| Qwen3-TTS 0.6B Base | [Apache 2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) | Apple silicon MPS, NVIDIA CUDA when available or CPU fallback for training. Multilingual synthesis. |
+| GPT-SoVITS v2Pro | [MIT-tagged weights](https://huggingface.co/lj1995/GPT-SoVITS/tree/8f8857563c040d542de108a2c18b0425abd6c9c5) | English synthesis with a playback reference of 3 to 10 seconds. |
 | F5-TTS v1 Base | [CC BY-NC 4.0](https://huggingface.co/SWivid/F5-TTS/tree/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base) | Personal projects only. English synthesis with reference delivery. |
-| Sesame CSM-1B | [Apache 2.0 base weights](https://huggingface.co/sesame/csm-1b) | English synthesis. Apple Silicon only, using MLX. |
+| Sesame CSM-1B | [Apache 2.0 base weights](https://huggingface.co/sesame/csm-1b) | English synthesis. Apple silicon only, using MLX. |
 
-VoxCPM2 is a demanding model. OpenBMB recommends at least 16 GB of unified memory on Apple Silicon or 8 GB of NVIDIA VRAM for inference. Maestro recommends 32 GB of memory for playback headroom. Apple Silicon and CPU inference can be slow. For CUDA LoRA fine-tuning, Maestro recommends 24 GB of VRAM and 64 GB of system memory. Experimental Apple Silicon fine-tuning requires at least 64 GB of unified memory. [Upstream deployment and fine-tuning guide](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide)
+For **VoxCPM2 playback**, [OpenBMB recommends](https://openbmb.cn/en/blog/voxcpm2-deployment-fine-tuning-guide) at least 16 GB unified memory on Apple silicon or 8 GB NVIDIA VRAM. Maestro recommends 32 GB system memory. Apple silicon and CPU inference can be slow.
 
-The Intel Mac build uses Qwen on the CPU. It supports the basic **Check saved takes** tool for recording quality. Check the [runner notes](runners/README.md) for current verification and the licenses of companion files, including Sesame’s separately licensed text and audio tokenizers. Before using a voice commercially or redistributing model files, check the upstream terms and confirm you have the rights to the source recordings.
+For **VoxCPM2 fine-tuning** on CUDA, Maestro recommends 24 GB VRAM and 64 GB RAM. Experimental Apple silicon training requires 64 GB unified memory.
+
+Intel Macs run Qwen on the CPU and support **Check saved takes**. See [runner notes](runners/README.md) for tested configurations and separate licenses, including Sesame’s tokenizers. Check upstream terms and recording rights before commercial use or redistribution.
 
 ## Storage
 
-ForgeMaestro saves your library in the `studio` folder inside its app data directory. New installations use `~/Library/Application Support/ForgeMaestro` on macOS or `%APPDATA%\ForgeMaestro` on Windows. Existing libraries in a `forge-maestro` or `MaestroAI` folder can open in place, preserving checkpoint paths. Quit the other app before opening an existing library in ForgeMaestro.
+New libraries live in `~/Library/Application Support/ForgeMaestro/studio` on macOS or `%APPDATA%\ForgeMaestro\studio` on Windows. Quit the other app before opening older `forge-maestro` or `MaestroAI` libraries in place to preserve checkpoint paths.
 
 Use **Model files** in the voice library to locate a checkpoint. Back up the complete folder along with its model license.
 
