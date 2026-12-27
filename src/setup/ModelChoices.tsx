@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ChevronRight, AudioLines, BookOpen, MessagesSquare, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { availableEngines, defaultEngine, engines, isIntelMac, isSupported } from '../catalog'
 import type { Engine, Studio, Use } from '../contracts'
 import type { DeviceReadinessReport } from '../device/DeviceReadiness'
@@ -97,7 +97,8 @@ export function estimateModelChoice(engine: Engine, runtime: Runtime, report: De
   return { setup, duration: `About ${detail.cpu}`, basis: 'CPU estimate' }
 }
 
-export function ModelChoices({ use, runtime, onSelect }: {
+export function ModelChoices({ use, runtime, onSelect, details }: {
+  details: boolean
   use: Use
   runtime: Runtime
   onSelect: (engine: Engine) => void
@@ -141,40 +142,38 @@ export function ModelChoices({ use, runtime, onSelect }: {
       <li key={engine}>
         <button
           type="button"
-          className="setup-model-card"
+          className="card fg-lit setup-model-card"
           data-recommended={engine === recommended && supported}
           disabled={!supported}
-          aria-labelledby={`${id}-title ${id}-model`}
-          aria-describedby={`${id}-reason${badge ? ` ${id}-badge` : ''}${supported && engine === 'voxcpm2' ? ` ${id}-hardware` : ''}${showEstimate ? ` ${id}-estimates` : ''}`}
+          aria-labelledby={`${id}-model`}
+          aria-describedby={`${id}-title ${id}-reason${badge ? ` ${id}-badge` : ''}${supported && engine === 'voxcpm2' ? ` ${id}-hardware` : ''}${showEstimate ? ` ${id}-estimates` : ''}`}
           onClick={() => onSelect(engine)}
         >
-          <span className="setup-model-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
           <span className="setup-model-body">
             <span className="setup-model-title-row">
-              <strong className="setup-model-title" id={`${id}-title`}>{choice.title}</strong>
-              {badge && <span className="setup-model-badge" id={`${id}-badge`}>{badge}</span>}
+              <strong className="fg-card-title" id={`${id}-model`}>{model.name} {model.variant}</strong>
+              {badge && <span className="pill setup-model-badge" data-best={badge === 'Recommended'} id={`${id}-badge`}>{badge}</span>}
             </span>
-            <span className="setup-model-meta" id={`${id}-model`}>
-              {model.name} {model.variant} <span aria-hidden="true">·</span> {model.license}
+            <span className="fg-body-sm muted">
+              {model.build} <span aria-hidden="true">·</span> {model.license}
             </span>
-            <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>
-            {supported && engine === 'voxcpm2' && <span className="setup-model-hardware" id={`${id}-hardware`}>
-              <span>32 GB RAM recommended (16 GB minimum).</span>
-              <span>Fine-tuning needs 20 GB NVIDIA VRAM or 64 GB on Apple Silicon (experimental).</span>
-            </span>}
-            {showEstimate && <span className="setup-model-estimates" id={`${id}-estimates`}>
-              First test voice <strong>{times.duration}</strong>
-            </span>}
+            <span hidden={!details} className="setup-model-extra fg-body-sm">
+              <strong id={`${id}-title`}><Icon size={15} aria-hidden="true" />{choice.title}</strong>
+              <span className="setup-model-reason" id={`${id}-reason`}>{choice.reason}</span>
+              {supported && engine === 'voxcpm2' && <span className="setup-model-hardware" id={`${id}-hardware`}>
+                <span>32 GB RAM recommended (16 GB minimum).</span>
+                <span>Fine-tuning needs 20 GB NVIDIA VRAM or 64 GB on Apple Silicon (experimental).</span>
+              </span>}
+              {showEstimate && <span className="setup-model-estimates" id={`${id}-estimates`}>
+                First test voice <strong>{times.duration}</strong>
+              </span>}
+            </span>
           </span>
-          {supported && <ArrowRight className="setup-model-arrow" size={17} aria-hidden="true" />}
+          {supported && <ChevronRight className="setup-model-arrow" size={17} aria-hidden="true" />}
         </button>
       </li>
     )
   }
 
-  return (
-    <div className="setup-model-choices">
-      <ul className="setup-model-list" aria-label="Model choices">{orderedEngines.map(renderChoice)}</ul>
-    </div>
-  )
+  return <ul className="setup-model-list" aria-label="Model choices">{orderedEngines.map(renderChoice)}</ul>
 }

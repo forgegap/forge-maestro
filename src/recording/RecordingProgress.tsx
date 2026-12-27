@@ -1,60 +1,57 @@
-import { useId, type CSSProperties } from "react";
-import { AudioLines, Check } from "lucide-react";
 import "./recording-progress.css";
 
 type RecordingProgressProps = {
   savedMs: number;
   liveMs: number;
   targetMs: number;
-  clipCount: number;
-  minimumClips: number;
+  recorded: number;
+  total: number;
   recording: boolean;
 };
 
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000);
-  return [Math.floor(seconds / 60), String(seconds % 60).padStart(2, "0")].join(":");
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
 }
 
-export function RecordingProgress({ savedMs, liveMs, targetMs, clipCount, minimumClips, recording }: RecordingProgressProps) {
-  const id = useId();
-  const activeMs = recording ? liveMs : 0;
-  const total = savedMs + activeMs;
-  const ratio = Math.min(total / targetMs, 1);
-  const savedRatio = Math.min(savedMs / targetMs, 1);
-  const complete = savedRatio === 1 && clipCount >= minimumClips;
-  const orbStyle = {
-    "--rec-saved-angle": `${savedRatio * 360}deg`,
-    "--rec-total-angle": `${ratio * 360}deg`,
-    "--rec-core-scale": .84 + ratio * .16,
-    "--rec-halo-strength": .22 + ratio * .78,
-  } as CSSProperties;
-
-  return <section className="rec-sample-progress" aria-labelledby={id}>
-    <h2 id={id}>Training audio</h2>
-    <div
-      className="rec-sample-orb"
-      style={orbStyle}
-      data-recording={recording}
-      data-progress={total > 0}
-      role="progressbar"
-      aria-labelledby={id}
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuetext={`${duration(savedMs)} saved${recording ? `, ${duration(activeMs)} in current take` : ""}. Recommended duration ${duration(targetMs)}.`}
-    >
-      <div className="rec-sample-orbit" aria-hidden="true" />
-      <div className="rec-sample-arc" aria-hidden="true" />
-      <div className="rec-sample-marker" aria-hidden="true" />
-      <div className="rec-sample-core" aria-hidden="true">
-        <div className="rec-sample-light" />
-        {complete ? <Check size={28} /> : <AudioLines size={28} />}
-      </div>
+export function RecordingProgress({ savedMs, liveMs, targetMs, recorded, total, recording }: RecordingProgressProps) {
+  const percent = total ? Math.round(recorded * 100 / total) : 0;
+  return <div className="rec-plan-progress">
+    <div>
+      <span>{recorded} of {total} prompts · {duration(savedMs + (recording ? liveMs : 0))}{recording && " incl. current take"}</span>
+      <span className="fg-data">{percent}%</span>
     </div>
-    <p className="rec-sample-time">{duration(total)} <span>/ {duration(targetMs)} recommended</span></p>
-    <p className="rec-sample-details">
-      {clipCount} {clipCount === 1 ? "clip" : "clips"} saved
-      {clipCount < minimumClips ? ` · ${minimumClips} to start training` : ""}
-    </p>
-    {recording && activeMs > 0 && <p className="rec-sample-live">Includes the current take</p>}
-  </section>;
+    <div className="rec-progress-track" role="progressbar" aria-label="Training prompts saved" aria-valuenow={recorded}
+      aria-valuemax={total} aria-valuetext={`${recorded} of ${total} prompts. ${duration(savedMs)} of ${duration(targetMs)} recommended audio.`}>
+      {recorded > 0 && <span style={{ width: `${recorded * 100 / total}%` }} />}
+    </div>
+  </div>;
+}
+
+export function InputMonitor({ live, status, seconds, levels, hint }: {
+  live: boolean;
+  status: string;
+  seconds: number;
+  levels: number[];
+  hint: string;
+}) {
+  const tenths = Math.floor(seconds * 10);
+  const timer = [Math.floor(tenths / 600), Math.floor(tenths / 10) % 60].map(n => String(n).padStart(2, "0")).join(":");
+  return <div className="rec-monitor">
+    <div className="rec-monitor-header">
+      <span className="rec-monitor-status" role="status">{status}</span>
+      <span className="rec-monitor-hint">{hint}</span>
+      <span className="fg-data">{timer}.{tenths % 10}</span>
+    </div>
+    <div className="rec-scope" aria-hidden="true">
+      {live && levels.length > 0 && <svg viewBox="0 0 672 80" preserveAspectRatio="none">
+        <path d={levels.map((level, i) => {
+          const height = Math.max(1, Math.round(level * 34));
+          return `M${3 * i + 1} ${40 - height}v${2 * height}`;
+        }).join("")} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        <line x1={levels.length * 3 - 1} y1="5" x2={levels.length * 3 - 1} y2="76" stroke="currentColor" />
+        <circle cx={levels.length * 3 - 1} cy="5" r="3.5" fill="currentColor" />
+      </svg>}
+    </div>
+  </div>;
 }

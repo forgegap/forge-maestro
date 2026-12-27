@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { SelectField } from '../ui/SelectField'
 import { MAX_INSTRUCTION_CHARS } from '../contracts'
 import './voice.css'
 
@@ -17,13 +18,17 @@ export function EmotionInstructions({ value, onChange, disabled, presentation = 
   disabled?: boolean
   presentation?: 'compact' | 'dialogue'
 }) {
-  const list = useId()
-  return <label className={presentation === 'dialogue' ? 'voice-field' : 'voice-field voice-instructions'}>
-    {presentation === 'dialogue' ? 'Delivery instructions (optional)' : 'Emotion instructions'}
-    <input className="field" type="text" list={list} value={value ?? ''} maxLength={MAX_INSTRUCTION_CHARS}
+  const id = useId()
+  return <div className="voice-field voice-instructions">
+    <div className="voice-instruction-label">
+      <label htmlFor={id}>{presentation === 'dialogue' ? 'Delivery instructions' : 'Emotion instructions'}</label>
+      <SelectField className="voice-examples" aria-label="Use an example instruction" value="" disabled={disabled}
+        onChange={event => onChange(event.target.value)}>
+        <option value="" disabled>Examples</option>
+        {examples.map(instruction => <option key={instruction}>{instruction}</option>)}
+      </SelectField>
+    </div>
+    <textarea className="field" id={id} rows={4} value={value ?? ''} maxLength={MAX_INSTRUCTION_CHARS}
       placeholder="e.g. Excited, upbeat and confident" disabled={disabled} onChange={event => onChange(event.target.value)} />
-    <datalist id={list}>
-      {examples.map(instruction => <option key={instruction} value={instruction} />)}
-    </datalist>
-  </label>
+  </div>
 }

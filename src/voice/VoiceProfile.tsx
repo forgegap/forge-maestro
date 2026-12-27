@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { AudioLines, ChevronDown, FileAudio, Play, Plus, Square, Trash2 } from 'lucide-react'
+import { ChevronDown, FileAudio, Play, Plus, Square, Trash2, UserRound } from 'lucide-react'
+import { engines } from '../catalog'
+import { VoiceDrawer } from './VoiceDrawer'
 import { SelectField } from '../ui/SelectField'
 import type { ProfileVoice } from './ScriptCues'
 import './voice.css'
@@ -13,12 +15,13 @@ const maxWavBytes = 32 * 1024 * 1024
 const presetLabels = ['Language', 'Accent', 'Style', 'Use case', 'Gender', 'Age']
 const customLabelOption = '__custom__'
 
-export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange, disabled }: {
+export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange, disabled, showLabels }: {
   name: string
   labels: VoiceLabel[]
   onNameChange: (name: string) => void
   onLabelsChange: (labels: VoiceLabel[]) => void
   disabled?: boolean
+  showLabels?: boolean
 }) {
   const nameId = useId()
   const rows = useRef<HTMLFieldSetElement>(null)
@@ -50,7 +53,7 @@ export function VoiceProfileFields({ name, labels, onNameChange, onLabelsChange,
       Voice name
       <input id={nameId} className="field" value={name} onChange={event => onNameChange(event.target.value)} placeholder="My voice" maxLength={64} required disabled={disabled} />
     </label>
-    <details className="voice-disclosure voice-label-disclosure">
+    <details className="voice-disclosure voice-label-disclosure" open={showLabels}>
       <summary><span>Labels</span><span className="voice-disclosure-count">{labels.length || 'Optional'}</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
       <fieldset className="voice-labels voice-disclosure-body" aria-label="Voice labels" ref={rows} disabled={disabled}>
         {labels.map((entry, index) => {
@@ -94,6 +97,7 @@ export function VoiceProfileEditor(props: ProfileEditorProps) {
 }
 
 function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveDelivery }: ProfileEditorProps) {
+  const formId = useId()
   const [name, setName] = useState(model.name)
   const [labels, setLabels] = useState(model.labels ?? [])
   const [hasNewTake, setHasNewTake] = useState(false)
@@ -104,6 +108,7 @@ function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveD
   const input = useRef<HTMLInputElement>(null)
   const audio = useRef<{ element: HTMLAudioElement; url: string } | null>(null)
   const mounted = useRef(false)
+  const playRequest = useRef(0)
   const effect = { modelId: model.id, effect: 'laughs' as const }
   const hasTake = hasNewTake || model.effects?.includes('laughs')
 
@@ -116,6 +121,7 @@ function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveD
   }, [])
 
   function stopPlayback() {
+    playRequest.current++
     releaseAudio(audio.current)
     audio.current = null
     setPlaying(false)
@@ -170,10 +176,11 @@ function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveD
       return
     }
     setError('')
+    const request = ++playRequest.current
     setPending('playback')
     try {
       const bytes = await onPlayEffect(effect)
-      if (!mounted.current) return
+      if (!mounted.current || request !== playRequest.current) return
       const data = bytes instanceof Uint8Array ? new Uint8Array(bytes).buffer : bytes
       const url = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }))
       const element = new Audio(url)
@@ -182,6 +189,7 @@ function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveD
       await element.play()
       if (mounted.current && audio.current?.element === element) setPlaying(true)
     } catch (cause) {
+      if (request !== playRequest.current) return
       stopPlayback()
       setError(message(cause))
     } finally {
@@ -189,37 +197,31 @@ function VoiceProfileForm({ model, onSave, onImportEffect, onPlayEffect, onSaveD
     }
   }
 
-  return <details className="card voice-profile" aria-label="Voice profile">
-    <summary className="voice-profile-summary">
-      <AudioLines size={20} aria-hidden="true" />
-      <h2>Voice profile</h2>
-      <ChevronDown size={16} className="voice-disclosure-chevron" aria-hidden="true" />
-    </summary>
-    <div className="voice-profile-body">
-      <form className="voice-profile-form" onSubmit={event => void save(event)}>
-        <VoiceProfileFields name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={Boolean(pending)} />
-        <button type="submit" className="button button-primary" disabled={!name.trim() || Boolean(pending)}>{pending === 'profile' ? 'Saving…' : 'Save profile'}</button>
+  return <VoiceDrawer label="Voice profile" context={engines[model.engine].name} onClose={stopPlayback}
+    trigger={<><UserRound size={16} aria-hidden="true" /> Voice profile</>} buttonClass="button button-secondary">
+    {() => <>
+      <form id={formId} onSubmit={event => void save(event)}>
+        <VoiceProfileFields showLabels name={name} labels={labels} onNameChange={setName} onLabelsChange={setLabels} disabled={Boolean(pending)} />
       </form>
       <div className="voice-effects">
-        <div>
-          <h3>Laugh take</h3>
-          <p>{hasTake ? 'Available as [laughs] in scripts.' : 'Add a laugh cue from a WAV.'}</p>
-        </div>
+        <span className="section-icon"><FileAudio size={16} aria-hidden="true" /></span>
+        <strong title={hasTake ? 'Available as [laughs] in scripts.' : 'Add a laugh cue from a WAV.'}>Laugh take</strong>
         <div className="voice-button-row">
           {hasTake && onPlayEffect && <button type="button" className="button button-ghost" disabled={Boolean(pending)} onClick={() => void playTake()}>
             {playing ? <Square size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{playing ? 'Stop' : 'Play take'}
           </button>}
           <button type="button" className="button button-secondary" disabled={Boolean(pending)} onClick={() => input.current?.click()}>
-            <FileAudio size={16} aria-hidden="true" /> {hasTake ? 'Replace WAV' : 'Import WAV'}
+            {hasTake ? 'Replace WAV' : 'Import WAV'}
           </button>
           <input hidden ref={input} type="file" accept=".wav,audio/wav,audio/x-wav" aria-label="Import a laugh WAV" onChange={event => void importTake(event)} />
         </div>
       </div>
       {onSaveDelivery && model.engine !== 'qwen' && <VoiceDeliveryForm model={model} onSave={onSaveDelivery} />}
+      <button form={formId} type="submit" className="button button-primary" disabled={!name.trim() || Boolean(pending)}>{pending === 'profile' ? 'Saving…' : 'Save profile'}</button>
       {status && !error && <p className="success-note" role="status">{status}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-    </div>
-  </details>
+    </>}
+  </VoiceDrawer>
 }
 
 function VoiceDeliveryForm({ model, onSave }: {
@@ -269,35 +271,42 @@ function VoiceDeliveryForm({ model, onSave }: {
     }
   }
 
-  return <details className="voice-delivery voice-disclosure">
-    <summary><span>Add a delivery</span><ChevronDown size={15} className="voice-disclosure-chevron" aria-hidden="true" /></summary>
-    <form className="voice-profile-form voice-disclosure-body" onSubmit={event => void save(event)}>
-      <p className="muted">Use the cue name in scripts.</p>
-      <label className="voice-field">
-        Cue name
-        <input className="field" value={name} onChange={event => setName(event.target.value)} placeholder="e.g. building tension" maxLength={40} required disabled={saving} />
-      </label>
-      <label className="voice-field">
-        Words spoken in the recording
-        <textarea className="field" value={transcript} onChange={event => setTranscript(event.target.value)} rows={2} maxLength={400} required disabled={saving} />
-      </label>
-      <label className="voice-field">
-        Reference WAV, 3 to 10 seconds
-        <input
-          type="file"
-          className="field"
-          accept=".wav,audio/wav,audio/x-wav"
-          ref={fileInput}
-          required
-          disabled={saving}
-          onChange={event => setFile(event.target.files?.[0])}
-        />
-      </label>
-      <button type="submit" className="button button-secondary" disabled={!name.trim() || !transcript.trim() || !file || saving}>{saving ? 'Saving…' : 'Save delivery'}</button>
-      {status && <p className="success-note" role="status">{status}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
-  </details>
+  return <div className="voice-deliveries">
+    <details className="voice-delivery voice-disclosure">
+      <summary aria-label="Add a delivery">
+        <span>Saved deliveries</span><Plus size={16} className="voice-disclosure-chevron" aria-hidden="true" />
+      </summary>
+      <form className="voice-profile-form voice-disclosure-body" onSubmit={event => void save(event)}>
+        <p className="muted">Use the cue name in scripts.</p>
+        <label className="voice-field">
+          Cue name
+          <input className="field" value={name} onChange={event => setName(event.target.value)} placeholder="e.g. building tension" maxLength={40} required disabled={saving} />
+        </label>
+        <label className="voice-field">
+          Words spoken in the recording
+          <textarea className="field" value={transcript} onChange={event => setTranscript(event.target.value)} rows={2} maxLength={400} required disabled={saving} />
+        </label>
+        <label className="voice-field">
+          Reference WAV, 3 to 10 seconds
+          <input
+            type="file"
+            className="field"
+            accept=".wav,audio/wav,audio/x-wav"
+            ref={fileInput}
+            required
+            disabled={saving}
+            onChange={event => setFile(event.target.files?.[0])}
+          />
+        </label>
+        <button type="submit" className="button button-secondary" disabled={!name.trim() || !transcript.trim() || !file || saving}>{saving ? 'Saving…' : 'Save delivery'}</button>
+        {status && <p className="success-note" role="status">{status}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+      </form>
+    </details>
+    {model.styles.length > 0 && <ul className="voice-tags" role="list" aria-label="Saved deliveries">
+      {model.styles.map(style => <li key={style}>{style}</li>)}
+    </ul>}
+  </div>
 }
 
 async function readVoiceWav(file: File) {

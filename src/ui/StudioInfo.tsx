@@ -1,6 +1,6 @@
 import { useId, useRef } from 'react'
 import {
-  Activity, AudioLines, CheckCheck, FileAudio, Headphones, Info,
+  Activity, AudioLines, CheckCheck, FileAudio, Headphones, CircleHelp,
   Library, ListMusic, Mic, Plug, ShieldCheck, Tag, X,
 } from 'lucide-react'
 import './studio-ui.css'
@@ -137,7 +137,7 @@ export function StudioInfo({ topic, className }: { topic: StudioInfoTopic; class
       popoverTarget={id}
       title={`About ${label}`}
     >
-      <Info size={17} strokeWidth={1.8} aria-hidden="true" />
+      <CircleHelp size={16} strokeWidth={1.8} aria-hidden="true" />
     </button>
     <aside
       ref={drawer}

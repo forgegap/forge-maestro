@@ -1,17 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
-import { AudioLines, Check, ChevronDown, Volume2 } from 'lucide-react'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { Check, ChevronDown } from 'lucide-react'
 import { engines } from '../catalog'
 import { MAX_SCRIPT_CHARS, type DialogueTurn, type Model, type NarrationSettings } from '../contracts'
 import { NarrationControls } from '../voice/NarrationControls'
 import { EmotionInstructions } from '../voice/EmotionInstructions'
 import { getScriptCueIssues } from '../voice/ScriptCues'
 import { VoiceLanguageField } from '../voice/VoiceLanguageField'
+import { Composer } from '../ui/Composer'
 import './home-voice-note.css'
 
 const draftKey = 'maestro-home-note-draft'
 const countFormat = new Intl.NumberFormat()
-const macShortcut = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘ Enter' : 'Ctrl + Enter'
 
 function loadDraft() {
   try {
@@ -32,7 +32,6 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
   children?: ReactNode
 }) {
   const noteId = useId()
-  const form = useRef<HTMLFormElement>(null)
   const [note, setNote] = useState(loadDraft)
   const [language, setLanguage] = useState<{ modelId: string; value: string }>()
   const [narration, setNarration] = useState<NarrationSettings>()
@@ -51,8 +50,7 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
 
   if (!selected) return null
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
+  async function submit() {
     if (blocked) return
     setError('')
     setPosting(true)
@@ -71,61 +69,45 @@ export function HomeVoiceNote({ models, selectedModelId, onSelectVoice, onGenera
     }
   }
 
-  function keyboardSubmit(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey) || event.nativeEvent.isComposing) return
-    event.preventDefault()
-    if (!blocked) form.current?.requestSubmit()
-  }
-
-  return <section className="card home-voice-note" aria-labelledby={noteId + '-heading'}>
-    <form ref={form} onSubmit={event => void submit(event)}>
-      <div className="home-note-header">
-        <h2 id={noteId + '-heading'}><label htmlFor={noteId}>Voice note</label></h2>
+  return <section className="home-voice-note stack" aria-labelledby={noteId + '-heading'}>
+    <h1 className="fg-display-lg" id={noteId + '-heading'}><label htmlFor={noteId}>Create a voice note</label></h1>
+    <Composer busy={posting || busy} disabled={blocked} onSubmit={() => void submit()} tools={<>
         <VoicePicker models={models} selected={selected} busy={posting || busy} onSelect={id => {
           setError('')
           setInstruction(undefined)
           onSelectVoice(id)
         }} />
-      </div>
+        <NarrationControls voiceName={selected.name} value={narration} onChange={setNarration} disabled={posting || busy || disabled}
+          selectionSummary={[
+            ...(selected.engine === 'voxcpm2' && instruction?.modelId === selected.id && instruction.text.trim() ? ['Custom emotion'] : []),
+            ...(selected.engine === 'qwen' && language?.modelId === selected.id && language.value !== 'auto' ? [language.value] : []),
+          ]}>
+          {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
+            onChange={text => setInstruction({ modelId: selected.id, text })} />}
+          {selected.engine === 'qwen' && <VoiceLanguageField model={selected}
+            value={language?.modelId === selected.id ? language.value : undefined}
+            onChange={value => setLanguage({ modelId: selected.id, value })} />}
+        </NarrationControls>
+      </>}>
       <textarea
         id={noteId}
-        className="field home-note-input"
+        className="home-note-input"
         placeholder="Write something to turn into speech"
         maxLength={MAX_SCRIPT_CHARS}
         value={note}
-        rows={4}
+        rows={3}
         onChange={event => {
           setNote(event.target.value)
           setError('')
         }}
-        onKeyDown={keyboardSubmit}
         aria-invalid={cues.length > 0 || undefined}
         aria-describedby={cues.length > 0 ? noteId + '-cue-error' : undefined}
       />
+      {note.length >= MAX_SCRIPT_CHARS * 0.8 && <span className="home-note-count fg-data">{countFormat.format(note.length)} / {countFormat.format(MAX_SCRIPT_CHARS)}</span>}
       {cues.length > 0 && <p id={noteId + '-cue-error'} className="error" role="status">[{cues[0].tag}] {cues[0].issue}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <NarrationControls value={narration} onChange={setNarration} disabled={posting || busy || disabled}
-        selectionSummary={[
-          ...(selected.engine === 'voxcpm2' && instruction?.modelId === selected.id && instruction.text.trim() ? ['Custom emotion'] : []),
-          ...(selected.engine === 'qwen' && language?.modelId === selected.id && language.value !== 'auto' ? [language.value] : []),
-        ]}>
-        {selected.engine === 'voxcpm2' && <EmotionInstructions value={instruction?.modelId === selected.id ? instruction.text : ''}
-          onChange={text => setInstruction({ modelId: selected.id, text })} />}
-        {selected.engine === 'qwen' && <VoiceLanguageField model={selected}
-          value={language?.modelId === selected.id ? language.value : undefined}
-          onChange={value => setLanguage({ modelId: selected.id, value })} />}
-      </NarrationControls>
-      <div className="home-note-footer">
-        <div className="home-note-action">
-          {note.length >= MAX_SCRIPT_CHARS * 0.8 && <span className="home-note-count">{countFormat.format(note.length)} / {countFormat.format(MAX_SCRIPT_CHARS)}</span>}
-          <kbd aria-hidden="true">{macShortcut}</kbd>
-          <button className="button button-primary" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={blocked}>
-            <Volume2 size={17} aria-hidden="true" /> {posting || busy ? 'Generating…' : 'Generate audio'}
-          </button>
-        </div>
-      </div>
-    </form>
-    {(result || children) && <div className="home-note-result">{result ?? children}</div>}
+    </Composer>
+    {result ?? children}
   </section>
 }
 
@@ -221,9 +203,9 @@ function VoicePicker({ models, selected, busy, onSelect }: {
         }
       }}
     >
-      <span className="home-voice-orb" data-busy={busy} aria-hidden="true"><AudioLines size={18} strokeWidth={1.9} /></span>
-      <span className="home-voice-select-copy"><span>Read with</span><strong>{selected.name}</strong></span>
-      <ChevronDown size={17} className="home-voice-chevron" aria-hidden="true" />
+      <span className="home-voice-orb" data-busy={busy} aria-hidden="true" />
+      <span className="ellipsis">{selected.name}</span>
+      <ChevronDown size={16} className="home-voice-chevron" aria-hidden="true" />
     </button>
     {open && <div role="listbox" aria-label="Trained voices" id={id} className="home-voice-menu" ref={popup} onKeyDown={navigate}>
       {models.map(model => <button
@@ -234,6 +216,7 @@ function VoicePicker({ models, selected, busy, onSelect }: {
         key={model.id}
         onClick={() => choose(model)}
       >
+        <span className="home-voice-orb" aria-hidden="true" />
         <span className="home-option-copy">
           <strong>{model.name}</strong>
           <small>{engines[model.engine].name} · {engines[model.engine].variant}</small>

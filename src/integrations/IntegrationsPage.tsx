@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Bot, ChevronDown, CodeXml, Copy, Download, Monitor, Plug, ShieldCheck, Terminal } from 'lucide-react'
+import { ArrowRight, Bot, CodeXml, Copy, Download, Monitor, Plug, ShieldCheck, Terminal } from 'lucide-react'
 import type { McpClient, McpStatus } from '../contracts'
 import './integrations.css'
 
@@ -91,15 +91,14 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
   return <div className="mcp-page">
     <div className="page-title">
       <h1 ref={heading} tabIndex={-1}>Integrations</h1>
-      <p>Use your voices in connected AI clients.</p>
     </div>
-    <section className="card mcp-card" aria-labelledby="mcp-access-title">
+    <section className="card fg-lit mcp-card" aria-labelledby="mcp-access-title">
       <div className="mcp-access">
         <div className="card-title">
-          <span className="section-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
+          <span className={enabled ? 'symbol large mint' : 'symbol large'}><ShieldCheck size={22} aria-hidden="true" /></span>
           <div>
-            <h2 id="mcp-access-title">Local MCP access</h2>
-            <p id="mcp-access-description">Keep ForgeMaestro open during generation. Audio saves locally.</p>
+            <h2 className="fg-title-sm" id="mcp-access-title">Local MCP access</h2>
+            <p className="muted fg-body-sm" id="mcp-access-description">Clients can see voice names and paths to generated files. Keep ForgeMaestro open.</p>
           </div>
         </div>
         {accessError && !status ? <button type="button" className="button button-secondary"
@@ -108,7 +107,7 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
             aria-describedby="mcp-access-description" className="mcp-switch" disabled={!status || updating || Boolean(pending)}
             onClick={() => void toggleAccess()}>
             <span className="mcp-switch-track" aria-hidden="true" />
-            <span aria-hidden="true">{updating ? 'Saving…' : status ? enabled ? 'On' : 'Off' : 'Checking…'}</span>
+            {(updating || !status) && <span className="fg-caption muted">{updating ? 'Saving…' : 'Checking…'}</span>}
           </button>}
       </div>
       {accessError && <p className="error" role="alert">{accessError}</p>}
@@ -117,30 +116,25 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
       </p>
     </section>
 
-    <section className="card mcp-card" aria-labelledby="mcp-clients-title">
-      <div className="mcp-section-heading">
-        <h2 id="mcp-clients-title">Connect a client</h2>
-        <p className="muted">{enabled
-          ? 'Install or copy the client configuration.'
-          : 'Enable local MCP access to install.'}</p>
-      </div>
-      <ul className="mcp-client-list" role="list">
+    <section className="mcp-clients" aria-labelledby="mcp-clients-title">
+      <h2 className="fg-title" id="mcp-clients-title">Connect a client</h2>
+      <ul className="card fg-lit mcp-client-list" role="list">
         {clients.map(({ id, name, detail, icon: Icon }) => {
           const result = feedback[id]
           return <li key={id} className="mcp-client">
             <div className="mcp-client-row">
               <div className="mcp-client-profile">
-                <span className="section-icon"><Icon size={20} aria-hidden="true" /></span>
-                <div><h3>{name}</h3><p className="muted">{detail}</p></div>
+                <span className="symbol"><Icon size={16} aria-hidden="true" /></span>
+                <div><h3>{name}</h3><p className="muted fg-caption">{detail}</p></div>
               </div>
               <div className="mcp-client-actions">
                 <button type="button" aria-label={`Copy setup for ${name}`} className="button button-ghost"
                   disabled={Boolean(pending) || updating} onClick={() => void run(id, 'copy')}>
-                  <Copy size={16} aria-hidden="true" /> {pending?.client === id && pending.action === 'copy' ? 'Copying…' : 'Copy setup'}
+                  <Copy size={14} aria-hidden="true" /> {pending?.client === id && pending.action === 'copy' ? 'Copying…' : 'Copy setup'}
                 </button>
                 {id !== 'other' && <button type="button" aria-label={`Install ForgeMaestro for ${name}`} className="button button-secondary"
                   disabled={!enabled || Boolean(pending) || updating} onClick={() => void run(id, 'install')}>
-                  <Download size={16} aria-hidden="true" /> {pending?.client === id && pending.action === 'install' ? 'Installing…' : 'Install'}
+                  <Download size={14} aria-hidden="true" /> {pending?.client === id && pending.action === 'install' ? 'Installing…' : 'Install'}
                 </button>}
               </div>
             </div>
@@ -150,24 +144,26 @@ export function IntegrationsPage({ hasProject, hasVoices, onTrain, report }: {
           </li>
         })}
       </ul>
+      {status && !enabled && <p className="muted fg-caption">Enable local MCP access to install a client configuration.</p>}
     </section>
 
-    {!hasVoices && <section className="card compact-section" aria-label="Voice availability">
+    {!hasVoices && <section className="card fg-lit mcp-card" aria-label="Voice availability">
       <div className="mcp-voice-empty"><p className="muted">Train a voice to generate speech.</p>
         <button type="button" className="button button-ghost" onClick={onTrain}>
           {hasProject ? 'Open training' : 'Create a voice project'} <ArrowRight size={16} aria-hidden="true" />
         </button>
       </div>
     </section>}
-    <details className="card compact-disclosure">
-      <summary><span>Client commands</span><ChevronDown size={16} aria-hidden="true" /></summary>
-      <div className="compact-disclosure-body mcp-command-help">
+    <details className="mcp-commands">
+      <summary>Client commands</summary>
+      <div className="mcp-command-help">
         <p className="muted">Start a new client session or reload MCP tools after setup.</p>
-        <ol className="mcp-steps">
-          <li>Find a voice with <code>list_voices</code>.</li>
-          <li>Send text and its voice ID to <code>generate_speech</code>.</li>
-          <li>Use <code>get_speech</code> with the job ID to find the local WAV file.</li>
-        </ol>
+        <dl>
+          <div><dt><code>list_voices</code></dt><dd>Find a voice and its ID.</dd></div>
+          <div><dt><code>generate_speech</code></dt><dd>Send the voice ID and script.</dd></div>
+          <div><dt><code>get_speech</code></dt><dd>Use the job ID to find the local WAV file.</dd></div>
+          <div><dt><code>cancel_speech</code></dt><dd>Cancel a job started through MCP.</dd></div>
+        </dl>
       </div>
     </details>
   </div>

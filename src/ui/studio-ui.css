@@ -8,7 +8,7 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--fg-radius-md);
   background: transparent;
   color: var(--muted);
   vertical-align: middle;
@@ -28,7 +28,7 @@
   position: fixed;
   inset: 0;
   inset-inline-start: auto;
-  width: min(410px, 100%);
+  width: min(420px, 100%);
   max-width: none;
   height: 100dvh;
   max-height: none;
@@ -36,9 +36,10 @@
   margin: 0;
   border: 0;
   border-inline-start: 1px solid var(--rule);
-  background: var(--surface);
+  background: var(--fg-glass);
+  backdrop-filter: blur(var(--fg-blur-glass));
   color: var(--ink);
-  box-shadow: 0 0 42px #11112430;
+  box-shadow: var(--fg-shadow-3);
   overflow: auto;
   overscroll-behavior: contain;
   -webkit-app-region: no-drag;

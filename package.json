@@ -61,7 +61,7 @@
       {
         "from": "public/fonts",
         "to": "licenses",
-        "filter": ["OFL-inter.txt", "OFL-bricolage-grotesque.txt"]
+        "filter": ["OFL-inter.txt", "OFL-bricolage-grotesque.txt", "Geist-OFL.txt"]
       },
       {
         "from": "runners",

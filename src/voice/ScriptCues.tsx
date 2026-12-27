@@ -1,5 +1,4 @@
-import { useId, type RefObject } from 'react'
-import { AudioLines, Laugh, Plus, Timer } from 'lucide-react'
+import type { RefObject } from 'react'
 import type { Model } from '../contracts'
 import { SelectField } from '../ui/SelectField'
 import './voice.css'
@@ -32,8 +31,6 @@ export function ScriptCues({ model, text, onChange, textareaRef, disabled, prese
   disabled?: boolean
   presentation?: 'compact' | 'dialogue'
 }) {
-  const id = useId()
-  const cues = readCues(text, model)
   const canLaugh = model?.effects?.includes('laughs')
   const styles = model?.styles?.filter(style => !['pause', 'laughs', 'neutral', 'default'].includes(style.toLowerCase())) ?? []
 
@@ -55,46 +52,29 @@ export function ScriptCues({ model, text, onChange, textareaRef, disabled, prese
     }
   }
 
-  const isDialogue = presentation === 'dialogue'
   return <div className="voice-cues" data-presentation={presentation}>
-    {isDialogue ? <div className="voice-cue-controls" aria-label="Add a script cue">
-      <button type="button" className="button button-ghost" disabled={disabled} onClick={() => insert('pause')}><Timer size={15} aria-hidden="true" /> Insert pause</button>
-      <button
-        type="button"
-        className="button button-ghost"
-        disabled={disabled || !canLaugh}
-        title={canLaugh ? undefined : 'Import a laugh take in the voice profile'}
-        onClick={() => insert('laughs')}
-      ><Laugh size={15} aria-hidden="true" /> Insert laugh</button>
-      {styles.length > 0 && <label className="voice-cue-select" htmlFor={id}>
-        <AudioLines size={15} aria-hidden="true" />
-        <SelectField className="delivery-cue-field" id={id} aria-label="Insert a delivery change" value="" disabled={disabled} onChange={event => insert(event.target.value)}>
-          <option value="" disabled>Insert delivery</option>
-          {styles.map(style => <option value={style} key={style}>{style}</option>)}
-          <option value="neutral">Default delivery</option>
-        </SelectField>
-      </label>}
-    </div> : <div className="voice-cue-controls">
-      <label className="voice-cue-select" htmlFor={id}>
-        <Plus size={15} aria-hidden="true" />
-        <SelectField className="delivery-cue-field" id={id} aria-label="Insert a script cue" value="" disabled={disabled} onChange={event => insert(event.target.value)}>
-          <option value="" disabled>Insert cue</option>
-          <option value="pause">Pause</option>
-          <option value="laughs" disabled={!canLaugh}>{canLaugh ? 'Laugh' : 'Laugh (import a take)'}</option>
-          {styles.length > 0 && <optgroup label="Delivery changes">
-            {styles.map(style => <option value={style} key={style}>{style}</option>)}
-            <option value="neutral">Default delivery</option>
-          </optgroup>}
-        </SelectField>
-      </label>
-    </div>}
-    {isDialogue && cues.some(cue => !cue.issue) && <ul className="voice-cue-preview" role="list" aria-label="Script cues">
-      {cues.filter(cue => !cue.issue).map(({ tag }) => <li key={tag}>[{tag}]</li>)}
+    <SelectField className="field delivery-cue-field" aria-label="Insert a script cue" value="" disabled={disabled} onChange={event => insert(event.target.value)}>
+      <option value="" disabled>+ Cue</option>
+      <option value="pause">[pause]</option>
+      <option value="laughs" disabled={!canLaugh}>{canLaugh ? '[laughs]' : '[laughs] · Import a WAV in Voice profile'}</option>
+      {styles.length > 0 && <optgroup label="Delivery changes">
+        {styles.map(style => <option value={style} key={style}>[{style}]</option>)}
+        <option value="neutral">[neutral]</option>
+      </optgroup>}
+    </SelectField>
+  </div>
+}
+
+export function DialogueCues({ text, model }: { text: string; model?: ProfileVoice }) {
+  const cues = readCues(text, model)
+  const valid = cues.filter(cue => !cue.issue)
+  if (!cues.length) return null
+  return <div className="voice-cue-notes" aria-live="polite">
+    {valid.length > 0 && <ul className="voice-tags" role="list" aria-label="Script cues">
+      {valid.map(({ tag }) => <li key={tag}>[{tag}]</li>)}
     </ul>}
-    <div aria-live="polite">
-      {cues.filter(cue => cue.issue).map(({ tag, issue }) =>
-        <p className="error voice-cue-error" key={tag}><code>[{tag}]</code> {issue}</p>
-      )}
-    </div>
+    {cues.filter(cue => cue.issue).map(({ tag, issue }) =>
+      <p className="error" key={tag}><code>[{tag}]</code> {issue}</p>
+    )}
   </div>
 }

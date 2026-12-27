@@ -1,8 +1,12 @@
-import { Check, Play, RotateCcw, Sparkles, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AudioPlayer, AudioWaveform } from "../ui/AudioPlayer";
+import { Play, RotateCcw, Sparkles, Square } from "lucide-react";
 import type { AudioVariant, Clip } from "../contracts";
 
-type AudioClip = Pick<Clip, "id" | "text" | "enhancement" | "audioVariant">;
+type AudioClip = Pick<Clip, "id" | "text" | "recordingId" | "enhancement" | "audioVariant">;
 export type TakeAudioActions = {
+  projectId: string;
+  onPlayerStart: (audio: HTMLAudioElement) => void;
   playingClip: string | null;
   busyClips: ReadonlySet<string>;
   onPlay: (clipId: string, atMs?: number, variant?: AudioVariant) => void;
@@ -12,6 +16,50 @@ export type TakeAudioActions = {
 
 export function takePlaybackKey(id: string, variant: AudioVariant) {
   return `${id}:${variant}`;
+}
+
+// Avoid opening audio files for offscreen takes or hidden import drafts.
+export function TakePreview({ clip, actions, disabled, waveformOnly = false }: {
+  clip: AudioClip;
+  actions: TakeAudioActions;
+  disabled?: boolean;
+  waveformOnly?: boolean;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+  const { projectId } = actions;
+  const variant = clip.audioVariant ?? "original";
+  useEffect(() => {
+    let disposed = false;
+    let objectUrl = "";
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || disposed) return;
+      observer.disconnect();
+      void window.maestro.getClip({ projectId, promptId: clip.id, variant }).then(bytes => {
+        if (disposed) return;
+        const data = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes);
+        objectUrl = URL.createObjectURL(new Blob([data], { type: "audio/wav" }));
+        setUrl(objectUrl);
+      }).catch(() => { if (!disposed) setFailed(true); });
+    });
+    observer.observe(element.current!);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [projectId, clip.id, clip.recordingId, variant]);
+
+  return <div ref={element} className={waveformOnly ? "rec-finish-wave" : "rec-player card"}>
+    {url && !failed && (waveformOnly ? <AudioWaveform url={url} fraction={1} /> :
+      <>
+        <span className="rec-note">{variant === "enhanced" ? "Noise reduced" : "Original recording"}</span>
+        <AudioPlayer url={url} label={variant === "enhanced" ? "Noise reduced" : "Original recording"}
+          disabled={disabled} onPlay={actions.onPlayerStart} />
+      </>)}
+    {!waveformOnly && failed && <p className="rec-error" role="alert">Couldn’t open this take. Try playing the {variant} audio again.</p>}
+  </div>;
 }
 
 export function TakeAudio({ clip, actions, disabled = false }: {
@@ -37,7 +85,7 @@ export function TakeAudio({ clip, actions, disabled = false }: {
       {ready ? <button type="button" className="rec-take-choose" disabled={disabled || busy}
         aria-pressed={active} aria-label={`Use ${variant} for ${purpose}: ${clip.text || clip.id}`}
         title={`Use ${variant} for ${purpose}`} onClick={() => { if (!active) actions.onSelect(clip.id, variant); }}>
-        <Check size={13} aria-hidden="true" className="rec-take-check" />{label}
+        {label}
       </button> : <span className="rec-take-choose">{label}</span>}
       <button type="button" className="rec-take-play" disabled={disabled}
         aria-label={`${playLabel}: ${clip.text || clip.id}`} title={playLabel}
@@ -48,16 +96,19 @@ export function TakeAudio({ clip, actions, disabled = false }: {
   }
 
   return <div className="rec-take-audio" role="group" aria-label={`${evaluation ? "Playback audio" : "Training audio"}: ${clip.text || clip.id}`}>
-    <span className="rec-take-purpose">{evaluation ? "Playback audio" : "Training audio"}</span>
-    <div className="rec-take-variants">
-      {variantControl("original")}
-      {ready && variantControl("enhanced")}
+    <div className="rec-take-header">
+      <span className="rec-take-purpose">{evaluation ? "Playback audio" : "Training audio"}</span>
+      <div className="rec-take-variants rec-toggle">
+        {variantControl("original")}
+        {ready && variantControl("enhanced")}
+      </div>
+      {status && <span className="rec-take-status" role="status">{status}</span>}
+      {!pending && !ready && <button type="button" className="button button-ghost rec-take-enhance" disabled={disabled || busy}
+        onClick={() => actions.onEnhance(clip.id)}>
+        {failed ? <RotateCcw size={13} aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
+        {failed ? "Retry" : "Remove noise"}
+      </button>}
     </div>
-    <span className={`rec-take-status${status ? "" : " rec-take-status-hidden"}`} role="status">{ready ? "Enhanced audio ready" : status}</span>
-    {!pending && !ready && <button type="button" className="button button-ghost rec-take-enhance" disabled={disabled || busy}
-      onClick={() => actions.onEnhance(clip.id)}>
-      {failed ? <RotateCcw size={13} aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
-      {failed ? "Retry" : "Remove noise"}
-    </button>}
+    <TakePreview key={`${clip.id}-${clip.recordingId}-${selected}`} clip={clip} actions={actions} disabled={disabled} />
   </div>;
 }

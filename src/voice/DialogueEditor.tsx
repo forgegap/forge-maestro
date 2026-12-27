@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, AudioLines, MessageSquareMore, Plus, Trash2, Volume2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, AudioLines, Plus, Trash2 } from 'lucide-react'
 import { MAX_INSTRUCTION_CHARS, MAX_SCRIPT_CHARS, type DialogueTurn } from '../contracts'
 import { StudioInfo } from '../ui/StudioInfo'
-import { getScriptCueIssues, ScriptCues, type ProfileVoice } from './ScriptCues'
+import { DialogueCues, getScriptCueIssues, ScriptCues, type ProfileVoice } from './ScriptCues'
 import { supportedVoiceLanguage, VoiceLanguageField } from './VoiceLanguageField'
 import { SelectField } from '../ui/SelectField'
 import { NarrationControls, readNarrationSettings } from './NarrationControls'
@@ -130,15 +130,16 @@ export function DialogueEditor({ models, selectedModelId, busy = false, onGenera
     }
   }
 
-  return <section className="card voice-dialogue" aria-label="Dialogue editor">
-    <header className="voice-feature-title">
-      <span className="section-icon"><MessageSquareMore size={22} aria-hidden="true" /></span>
-      <div>
-        <div className="title-line"><h2>Dialogue</h2><StudioInfo topic="dialogue" /></div>
-        <p>Give each turn a voice and render the script in order.</p>
-      </div>
+  return <section className="voice-dialogue" aria-label="Dialogue editor">
+    <header className="page-title">
+      <div className="title-line"><h1>Dialogue</h1><StudioInfo topic="dialogue" /></div>
+      <button type="submit" form="dialogue-form" className="button button-primary" disabled={!valid || busy || posting}>
+        <AudioLines size={16} aria-hidden="true" /> {posting ? 'Starting…' : 'Generate dialogue'}
+      </button>
     </header>
-    {models.length > 0 ? <form ref={form} className="voice-dialogue-form" onSubmit={event => void generate(event)}>
+    {error && <p className="error" role="alert">{error}</p>}
+    {result}
+    {models.length > 0 ? <form id="dialogue-form" ref={form} className="voice-dialogue-form" onSubmit={event => void generate(event)}>
       <ol className="voice-turns" role="list" aria-label="Speaker turns">
         {turns.map((turn, index) => <TurnEditor
           key={turn.id}
@@ -157,13 +158,12 @@ export function DialogueEditor({ models, selectedModelId, busy = false, onGenera
       </ol>
       <div className="voice-dialogue-actions">
         <button type="button" className="button button-secondary" disabled={turns.length >= maxTurns} onClick={add}><Plus size={18} aria-hidden="true" /> Add turn</button>
-        <p className={tooLong ? 'error' : 'muted'}>{countFormat.format(characters)} / {countFormat.format(MAX_SCRIPT_CHARS)} characters</p>
-        <button type="submit" className="button button-primary" disabled={!valid || busy || posting}><Volume2 size={18} aria-hidden="true" /> {posting ? 'Starting…' : 'Generate dialogue'}</button>
+        <p className={tooLong ? 'error fg-caption' : 'muted fg-caption'}>
+          {turns.length} / {maxTurns} turns · {countFormat.format(characters)} / {countFormat.format(MAX_SCRIPT_CHARS)} characters
+        </p>
       </div>
       {tooLong && <p className="error" role="alert">Shorten the script to 20,000 characters or fewer.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
     </form> : <p className="muted">Train a voice to start writing dialogue.</p>}
-    {result}
   </section>
 }
 
@@ -182,50 +182,48 @@ function TurnEditor({ position, turn, model, models, isFirst, isLast, canRemove,
 }) {
   const text = useRef<HTMLTextAreaElement>(null)
 
-  return <li className="voice-turn">
+  const color = ['amber', 'peri', 'mint'][models.findIndex(item => model?.id === item.id) % 3]
+
+  return <li className="card fg-lit voice-turn">
     <header className="voice-turn-top">
-      <h3>Turn {position}</h3>
-      <div className="voice-turn-order">
-        <button type="button" className="icon-button" aria-label={'Move turn ' + position + ' earlier'} title="Move earlier" disabled={isFirst} onClick={() => onMove(-1)}><ArrowUp size={17} aria-hidden="true" /></button>
-        <button type="button" className="icon-button" aria-label={'Move turn ' + position + ' later'} title="Move later" disabled={isLast} onClick={() => onMove(1)}><ArrowDown size={17} aria-hidden="true" /></button>
-        <button type="button" className="icon-button" aria-label={'Remove turn ' + position} title="Remove turn" disabled={!canRemove} onClick={onRemove}><Trash2 size={16} aria-hidden="true" /></button>
-      </div>
-    </header>
-    <div className="voice-turn-settings">
-      <label className="voice-field">
-        <span><AudioLines size={14} aria-hidden="true" /> Voice</span>
-        <SelectField value={model?.id ?? ''} required onChange={event => onChange({ modelId: event.target.value, style: undefined, language: undefined, instruction: undefined })}>
+      <span className="fg-data muted" aria-label={'Turn ' + position}>{String(position).padStart(2, '0')}</span>
+      <div className="turn-voice" data-color={color}>
+        <SelectField value={model?.id ?? ''} aria-label={'Voice for turn ' + position} required
+          onChange={event => onChange({ modelId: event.target.value, style: undefined, language: undefined, instruction: undefined })}>
           {!model && <option value="" disabled>Choose a voice</option>}
           {models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </SelectField>
-      </label>
-      <VoiceLanguageField model={model} value={model?.engine === 'qwen' ? turn.language : 'english'} onChange={language => onChange({ language })} />
-      {model && model.styles.length > 0 && <label className="voice-field">
-        Delivery
-        <SelectField value={turn.style && model.styles.includes(turn.style) ? turn.style : ''} onChange={event => onChange({ style: event.target.value || undefined })}>
-          <option value="">Default delivery</option>
-          {model.styles.map(style => <option value={style} key={style}>{style}</option>)}
-        </SelectField>
-      </label>}
-    </div>
-    <label className="voice-field">
-      Line for {model?.name || 'this voice'}
-      <textarea
-        className="field"
-        ref={text}
-        rows={3}
-        maxLength={MAX_SCRIPT_CHARS}
-        placeholder="Write what this voice should say"
-        value={turn.text}
+      </div>
+      <div className="voice-turn-order">
+        <NarrationControls presentation="dialogue" value={turn.narration} onChange={narration => onChange({ narration })}
+          voiceName={'Turn ' + position + (model ? ' · ' + model.name : '')}
+          disabled={busy || !model} hasReference={Boolean(model?.styles.length)}
+          selectionSummary={[turn.style || '', turn.language || '', turn.instruction?.trim() ? 'Instructions set' : ''].filter(Boolean)}>
+          {model?.engine === 'qwen' && <VoiceLanguageField model={model} value={turn.language} onChange={language => onChange({ language })} />}
+          {model && model.engine !== 'qwen' && <p className="fg-caption muted">Language · {supportedVoiceLanguage(model) === 'auto' ? 'Auto' : 'English'}</p>}
+          {model && model.styles.length > 0 && <label className="voice-field">
+            Reference delivery
+            <SelectField value={turn.style && model.styles.includes(turn.style) ? turn.style : ''} onChange={event => onChange({ style: event.target.value || undefined })}>
+              <option value="">Default delivery</option>
+              {model.styles.map(style => <option value={style} key={style}>{style}</option>)}
+            </SelectField>
+          </label>}
+          {model?.engine === 'voxcpm2' && <EmotionInstructions presentation="dialogue" value={turn.instruction}
+            onChange={instruction => onChange({ instruction })} disabled={busy} />}
+        </NarrationControls>
+        <button type="button" className="icon-button" aria-label={'Move turn ' + position + ' earlier'} title="Move earlier" disabled={isFirst} onClick={() => onMove(-1)}><ArrowUp size={16} aria-hidden="true" /></button>
+        <button type="button" className="icon-button" aria-label={'Move turn ' + position + ' later'} title="Move later" disabled={isLast} onClick={() => onMove(1)}><ArrowDown size={16} aria-hidden="true" /></button>
+        <button type="button" className="icon-button" aria-label={'Remove turn ' + position} title="Remove turn" disabled={!canRemove} onClick={onRemove}><Trash2 size={16} aria-hidden="true" /></button>
+      </div>
+    </header>
+    <div className="voice-turn-line">
+      <textarea className="field" ref={text} rows={2} maxLength={MAX_SCRIPT_CHARS}
+        aria-label={'Turn ' + position + ' · Line for ' + (model?.name || 'this voice')}
+        placeholder="Write what this voice should say" value={turn.text}
         aria-invalid={getScriptCueIssues(turn.text, model).length > 0 || undefined}
-        required
-        onChange={event => onChange({ text: event.target.value })}
-      />
-    </label>
-    <ScriptCues presentation="dialogue" model={model} text={turn.text} textareaRef={text} onChange={value => onChange({ text: value })} />
-    {model?.engine === 'voxcpm2' && <EmotionInstructions presentation="dialogue" value={turn.instruction}
-      onChange={instruction => onChange({ instruction })} disabled={busy} />}
-    <NarrationControls presentation="dialogue" value={turn.narration} onChange={narration => onChange({ narration })}
-      disabled={busy || !model} hasReference={Boolean(model?.styles.length)} />
+        required onChange={event => onChange({ text: event.target.value })} />
+      <ScriptCues presentation="dialogue" model={model} text={turn.text} textareaRef={text} onChange={value => onChange({ text: value })} />
+    </div>
+    <DialogueCues text={turn.text} model={model} />
   </li>
 }
