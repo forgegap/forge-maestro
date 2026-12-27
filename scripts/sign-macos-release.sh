@@ -60,16 +60,26 @@ scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/maestro-sign.XXXXXX")
 mount_dir="$scratch/mount"
 key_path="$scratch/AuthKey.p8"
 keychain="$scratch/release.keychain-db"
+original_keychains=()
+restore_keychains=0
 mounted=0
+
+remove_signing_keychain() {
+  if [[ "$restore_keychains" == 1 ]]; then
+    security list-keychains -d user -s "${original_keychains[@]}" || return 1
+    restore_keychains=0
+  fi
+  if [[ -f "$keychain" ]]; then
+    security delete-keychain "$keychain"
+  fi
+}
 
 cleanup() {
   if [[ "$mounted" == 1 ]]; then
     hdiutil detach "$mount_dir" >/dev/null || true
   fi
   local temporary_file
-  if [[ -f "$keychain" ]]; then
-    security delete-keychain "$keychain" >/dev/null || true
-  fi
+  remove_signing_keychain || security delete-keychain "$keychain" >/dev/null || true
   for temporary_file in "$key_path" "$scratch/developer-id.p12" "$scratch/entitlements.plist" \
       "$scratch/notary-submission.json" "$scratch/notary-result.json"; do
     if [[ -f "$temporary_file" ]]; then
@@ -160,31 +170,61 @@ sign_verified_app() {
   keychain_password=$(openssl rand -hex 32)
   (umask 077; printf '%s' "$certificate_data" | base64 -D > "$certificate")
   unset certificate_data
+  # codesign can consult the user search list even with --keychain. Preserve
+  # the runner's existing keychains, including paths containing spaces.
+  local search_list entry fingerprint
+  local keychain_path='^[[:space:]]*"([^"]+)"[[:space:]]*$'
+  search_list=$(security list-keychains -d user)
+  while IFS= read -r entry; do
+    [[ -z "$entry" ]] && continue
+    if [[ ! "$entry" =~ $keychain_path ]]; then
+      echo 'Could not read the user keychain search list.' >&2
+      return 1
+    fi
+    original_keychains+=("${BASH_REMATCH[1]}")
+  done <<< "$search_list"
+  if [[ "${#original_keychains[@]}" == 0 ]]; then
+    echo 'Expected the runner’s existing user keychains.' >&2
+    return 1
+  fi
+  restore_keychains=1
   security create-keychain -p "$keychain_password" "$keychain"
+  security set-keychain-settings -lut 3600 "$keychain"
   security unlock-keychain -p "$keychain_password" "$keychain"
+  security list-keychains -d user -s "$keychain" "${original_keychains[@]}"
   security import "$certificate" -k "$keychain" -T /usr/bin/codesign -P "$certificate_password"
   unlink "$certificate"
   unset certificate_password
   security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
   unset keychain_password
 
-  node --input-type=module - "$verified_app" "$identity" "$keychain" "$entitlements" <<'JS'
+  fingerprint=$(security find-identity -v -p codesigning "$keychain" |
+    awk -F'"' -v expected="$identity" '$2 == expected { split($1, parts, " "); print parts[2] }')
+  if [[ ! "$fingerprint" =~ ^[A-Fa-f0-9]{40}$ ]]; then
+    echo 'Expected exactly one valid Mustro Developer ID Application identity in the release keychain.' >&2
+    return 1
+  fi
+
+  node --input-type=module - "$verified_app" "$fingerprint" "$keychain" "$entitlements" <<'JS'
 import { readFileSync } from 'node:fs'
 import { signApp } from '@electron/osx-sign'
 
 const [app, identity, keychain, entitlements] = process.argv.slice(2)
 const { build } = JSON.parse(readFileSync('package.json', 'utf8'))
+const ignored = build.mac.signIgnore.map(pattern => new RegExp(pattern))
 await signApp({
   app, identity, keychain, platform: 'darwin', type: 'distribution',
-  ignore: build.mac.signIgnore,
+  // The fingerprint was validated above. The bundle signature seals data files.
+  identityValidation: false,
+  ignore: file => /\.(pak|asar|dat|icns|woff2?)$/.test(file) || ignored.some(pattern => pattern.test(file)),
   optionsForFile: () => ({ entitlements, hardenedRuntime: true }),
 })
 JS
   verify_publisher "$verified_app" executable
   pnpm exec electron-builder --mac dmg "--$target_arch" --publish never \
     --prepackaged "$verified_app" -c.dmg.writeUpdateInfo=false
-  codesign --sign "$identity" --keychain "$keychain" --timestamp "$dmg"
-  security delete-keychain "$keychain"
+  codesign --sign "$fingerprint" --keychain "$keychain" --timestamp "$dmg"
+  remove_signing_keychain
 
   # The main Desktop run already compared the staged runtime notices to those
   # in this bundle. Compare the resulting DMG to the same verified notices.
