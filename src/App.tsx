@@ -54,11 +54,7 @@ const formatOptions: Record<AudioFormat, string> = {
 
 function Logo() {
   return <span className="logo">
-    <span className="logo-icon" aria-hidden="true">
-      <svg width="18" height="24" viewBox="9 4 30 40" fill="currentColor">
-        <path d="M9 44V20A16 16 0 0 1 25 4H39L34.65 14.5H25A5.5 5.5 0 0 0 19.5 20V44Z" />
-      </svg>
-    </span>
+    <span className="logo-icon" aria-hidden="true" />
     <strong>ForgeMaestro</strong>
   </span>
 }

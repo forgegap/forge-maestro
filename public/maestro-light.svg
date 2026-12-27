@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 84">
+  <defs>
+    <linearGradient id="coral" gradientUnits="userSpaceOnUse" x1="119" y1="5" x2="96" y2="1.52">
+      <stop offset="0" stop-color="#f69828" />
+      <stop offset="0.22" stop-color="#ee633c" />
+      <stop offset="0.59" stop-color="#db4a22" />
+      <stop offset="1" stop-color="#a32a19" />
+    </linearGradient>
+    <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="96" y1="16" x2="69" y2="10.1">
+      <stop offset="0" stop-color="#3abe98" />
+      <stop offset="0.22" stop-color="#0a9b73" />
+      <stop offset="0.59" stop-color="#0a915f" />
+      <stop offset="1" stop-color="#006455" />
+    </linearGradient>
+    <linearGradient id="peri" gradientUnits="userSpaceOnUse" x1="34" y1="19" x2="58" y2="70">
+      <stop offset="0" stop-color="#9292ff" />
+      <stop offset="0.22" stop-color="#717afa" />
+      <stop offset="0.59" stop-color="#5660ee" />
+      <stop offset="1" stop-color="#382cad" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#coral)" d="M92 8Q97 5.2 102 3C112 -1.5 121 5 118.5 16.5L105 82H92Q87.9 82 87 76.2L86 70 82 26Z" />
+  <path fill="url(#mint)" d="M63 14Q71 9 78 5.5C84 2.5 89 3.5 92 8C94 11 94.5 14 94 17L86 70L81.5 42C80.9 38 77 38 75.3 41L53 79 51 50Z" />
+  <path fill="url(#peri)" d="M1 82 14 40Q15.6 35 20 32Q35 21.5 50 14C55 11.5 60 11.5 63 14C65.5 16 66 19.4 65 24L53 79L40 42C39 39 35.4 39 34.2 42L21.6 78Q20.2 82 16 82Z" />
+</svg>
